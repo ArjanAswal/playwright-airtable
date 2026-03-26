@@ -10,7 +10,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AgGridAngular } from 'ag-grid-angular';
-import { ColDef } from 'ag-grid-community';
+import { ColDef, GridApi, GridReadyEvent } from 'ag-grid-community';
 import {
   AirtableBase,
   AirtableSyncApi,
@@ -37,12 +37,14 @@ import {
 })
 export class AirtableIntegrationComponent {
   protected readonly activeIntegration = signal('airtable');
+  protected readonly isConnected = signal(false);
   protected readonly bases = signal<AirtableBase[]>([]);
   protected readonly tables = signal<AirtableTable[]>([]);
   protected readonly selectedBaseId = signal('');
   protected readonly selectedEntity = signal('');
   protected readonly searchKeyword = signal('');
   protected readonly rowData = signal<Array<Record<string, unknown>>>([]);
+  protected readonly displayedRowCount = signal(0);
   protected readonly gridColumnDefs = signal<ColDef[]>([
     { field: 'recordId', headerName: 'Record ID' },
     { field: 'createdTime', headerName: 'Created' },
@@ -62,16 +64,49 @@ export class AirtableIntegrationComponent {
     minWidth: 140,
   };
 
+  private gridApi?: GridApi;
+
   constructor(
     private readonly api: AirtableSyncApi,
     private readonly route: ActivatedRoute,
     private readonly snackBar: MatSnackBar,
   ) {
+    this.refreshConnectionStatus();
+
     this.route.queryParamMap.subscribe(params => {
       if (params.get('connected') === 'true') {
+        this.isConnected.set(true);
         this.showMessage('Airtable connected. Load bases to continue.');
       }
     });
+  }
+
+  private refreshConnectionStatus(): void {
+    this.api.getAuthenticatedUser().subscribe({
+      next: () => this.isConnected.set(true),
+      error: () => this.isConnected.set(false),
+    });
+  }
+
+  protected disconnectAirtable(): void {
+    this.api.disconnect().subscribe({
+      next: () => {
+        this.isConnected.set(false);
+        this.bases.set([]);
+        this.tables.set([]);
+        this.selectedBaseId.set('');
+        this.selectedEntity.set('');
+        this.searchKeyword.set('');
+        this.updateGridData([], this.gridColumnDefs());
+        this.showMessage('Disconnected from Airtable session.');
+      },
+      error: () => this.showMessage('Failed to disconnect Airtable session.'),
+    });
+  }
+
+  protected onGridReady(event: GridReadyEvent): void {
+    this.gridApi = event.api;
+    this.updateGridData(this.rowData(), this.gridColumnDefs());
   }
 
   protected connectAirtable(): void {
@@ -85,7 +120,7 @@ export class AirtableIntegrationComponent {
         this.tables.set([]);
         this.selectedBaseId.set('');
         this.selectedEntity.set('');
-        this.rowData.set([]);
+        this.updateGridData([], this.gridColumnDefs());
         this.showMessage(`Loaded ${result.count} bases.`);
       },
       error: () => this.showMessage('Failed to load bases.'),
@@ -152,6 +187,7 @@ export class AirtableIntegrationComponent {
           })),
         );
         this.showMessage(`Loaded ${result.count} rows.`);
+        this.updateGridData(result.rows, this.gridColumnDefs());
       },
       error: () => this.showMessage('Failed to load collection data.'),
     });
@@ -160,12 +196,28 @@ export class AirtableIntegrationComponent {
   protected onBaseChanged(): void {
     this.tables.set([]);
     this.selectedEntity.set('');
-    this.rowData.set([]);
+    this.updateGridData([], this.gridColumnDefs());
     this.loadTables();
   }
 
   protected onEntityChanged(): void {
-    this.rowData.set([]);
+    this.updateGridData([], this.gridColumnDefs());
+  }
+
+  private updateGridData(
+    rows: Array<Record<string, unknown>>,
+    columns: ColDef[],
+  ): void {
+    this.rowData.set(rows);
+    this.displayedRowCount.set(rows.length);
+
+    if (!this.gridApi) {
+      return;
+    }
+
+    this.gridApi.setGridOption('columnDefs', columns);
+    this.gridApi.setGridOption('rowData', rows);
+    this.gridApi.onFilterChanged();
   }
 
   private toTitleCase(value: string): string {

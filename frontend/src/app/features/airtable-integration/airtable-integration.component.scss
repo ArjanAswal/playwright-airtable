@@ -45,6 +45,15 @@ h1 {
   padding: 8px;
 }
 
+.grid-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  color: #4e596d;
+  padding: 4px 8px 10px;
+}
+
 .data-grid {
   width: 100%;
   height: calc(100vh - 280px);

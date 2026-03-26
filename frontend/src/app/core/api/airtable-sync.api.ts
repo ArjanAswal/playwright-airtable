@@ -40,6 +40,14 @@ export class AirtableSyncApi {
     );
   }
 
+  disconnect() {
+    return this.http.post<{ ok: true }>(
+      `${this.apiUrl}/auth/airtable/disconnect`,
+      {},
+      this.withCredentials,
+    );
+  }
+
   syncBases() {
     return this.http.post<{ count: number; bases: AirtableBase[] }>(
       `${this.apiUrl}/sync/bases`,

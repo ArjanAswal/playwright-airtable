@@ -42,6 +42,9 @@
                 <button mat-flat-button color="primary" (click)="connectAirtable()">
                     Connect Airtable
                 </button>
+                <button mat-stroked-button color="warn" [disabled]="!isConnected()" (click)="disconnectAirtable()">
+                    Disconnect
+                </button>
                 <button mat-stroked-button (click)="loadBases()">Load Bases</button>
                 <button mat-raised-button color="primary" [disabled]="!canSyncEntity()" (click)="syncSelectedEntity()">
                     Sync Entity
@@ -54,7 +57,12 @@
     </mat-card>
 
     <mat-card class="grid-card">
+        <div class="grid-meta">
+            <span>Rows Loaded: {{ displayedRowCount() }}</span>
+            <span>Status: {{ isConnected() ? 'Connected' : 'Disconnected' }}</span>
+        </div>
         <ag-grid-angular class="ag-theme-quartz data-grid" [columnDefs]="gridColumnDefs()"
-            [defaultColDef]="defaultColDef" [rowData]="rowData()" [quickFilterText]="searchKeyword()" />
+            [defaultColDef]="defaultColDef" [rowData]="rowData()" [quickFilterText]="searchKeyword()"
+            (gridReady)="onGridReady($event)" />
     </mat-card>
 </section>

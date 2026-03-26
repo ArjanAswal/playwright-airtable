@@ -27,6 +27,14 @@ export function setAuthCookie(res: Response, userId: string): void {
   });
 }
 
+export function clearAuthCookie(res: Response): void {
+  res.clearCookie(AUTH_COOKIE, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: env.NODE_ENV === 'production',
+  });
+}
+
 export function attachAuthContext(
   req: Request,
   _res: Response,

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { setAuthCookie } from './auth-context.js';
+import { clearAuthCookie, setAuthCookie } from './auth-context.js';
 import { env } from '../config/env.js';
 import {
   buildAuthorizationUrl,
@@ -7,6 +7,11 @@ import {
 } from './airtable-oauth.service.js';
 
 export const airtableAuthRouter = Router();
+
+airtableAuthRouter.post('/disconnect', (_req, res) => {
+  clearAuthCookie(res);
+  res.json({ ok: true });
+});
 
 airtableAuthRouter.get('/start', (req, res) => {
   const userId = req.auth?.userId;
