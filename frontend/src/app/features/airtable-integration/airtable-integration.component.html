@@ -11,11 +11,9 @@
             </div>
 
             <div class="topbar-actions">
-                <button mat-flat-button color="primary" [disabled]="isBusy()"
-                    (click)="connectAirtable()">Connect</button>
-                <button mat-stroked-button color="warn" [disabled]="!isConnected() || isBusy()"
-                    (click)="disconnectAirtable()">
-                    Disconnect
+                <button mat-flat-button [color]="isConnected() ? 'warn' : 'primary'" [disabled]="isBusy()"
+                    (click)="toggleConnection()">
+                    {{ isConnected() ? 'Disconnect' : 'Connect' }}
                 </button>
             </div>
         </div>

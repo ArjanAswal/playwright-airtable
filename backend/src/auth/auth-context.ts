@@ -41,11 +41,8 @@ export function attachAuthContext(
   next: NextFunction,
 ): void {
   const userId = readAuthCookie(req);
-  if (!userId) {
-    throw new Error(
-      "Unauthenticated request: missing auth cookie. Ensure you've completed the Airtable OAuth flow.",
-    );
+  if (userId) {
+    req.auth = { userId };
   }
-  req.auth = { userId };
   next();
 }

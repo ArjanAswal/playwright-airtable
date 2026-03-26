@@ -14,11 +14,8 @@ airtableAuthRouter.post('/disconnect', (_req, res) => {
 });
 
 airtableAuthRouter.get('/start', (req, res) => {
-  const userId = req.auth?.userId;
-  if (!userId) {
-    res.status(401).json({ error: 'Unauthenticated request.' });
-    return;
-  }
+  const userId = req.auth?.userId ?? crypto.randomUUID();
+  setAuthCookie(res, userId);
 
   const authUrl = buildAuthorizationUrl(userId);
   res.redirect(authUrl);

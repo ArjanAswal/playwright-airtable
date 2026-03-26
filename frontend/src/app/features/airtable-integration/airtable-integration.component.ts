@@ -120,6 +120,15 @@ export class AirtableIntegrationComponent {
     });
   }
 
+  protected toggleConnection(): void {
+    if (this.isConnected()) {
+      this.disconnectAirtable();
+      return;
+    }
+
+    this.connectAirtable();
+  }
+
   protected onGridReady(event: GridReadyEvent): void {
     this.gridApi = event.api;
     this.updateGridData(this.rowData(), this.gridColumnDefs());
