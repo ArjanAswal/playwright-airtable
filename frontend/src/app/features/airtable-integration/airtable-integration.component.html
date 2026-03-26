@@ -2,9 +2,6 @@
     <mat-card class="header-card">
         <div class="header-title-row">
             <h1>Raw Data</h1>
-            <span class="auth-context">
-                Session: {{ authenticatedUserId() || 'not connected' }}
-            </span>
         </div>
 
         <div class="controls-grid">
@@ -29,7 +26,7 @@
                 <mat-select [ngModel]="selectedEntity()"
                     (ngModelChange)="selectedEntity.set($event); onEntityChanged()">
                     @for (table of tables(); track table.id) {
-                    <mat-option [value]="table.id">{{ table.name }}</mat-option>
+                    <mat-option [value]="table.name">{{ table.name }}</mat-option>
                     }
                 </mat-select>
             </mat-form-field>

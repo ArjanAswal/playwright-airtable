@@ -37,7 +37,6 @@ import {
 })
 export class AirtableIntegrationComponent {
   protected readonly activeIntegration = signal('airtable');
-  protected readonly authenticatedUserId = signal('');
   protected readonly bases = signal<AirtableBase[]>([]);
   protected readonly tables = signal<AirtableTable[]>([]);
   protected readonly selectedBaseId = signal('');
@@ -68,22 +67,10 @@ export class AirtableIntegrationComponent {
     private readonly route: ActivatedRoute,
     private readonly snackBar: MatSnackBar,
   ) {
-    this.loadAuthenticatedUser();
-
     this.route.queryParamMap.subscribe(params => {
       if (params.get('connected') === 'true') {
         this.showMessage('Airtable connected. Load bases to continue.');
       }
-    });
-  }
-
-  private loadAuthenticatedUser(): void {
-    this.api.getAuthenticatedUser().subscribe({
-      next: user => this.authenticatedUserId.set(user.userId),
-      error: () =>
-        this.showMessage(
-          'No Airtable session found yet. Click Connect Airtable to authenticate.',
-        ),
     });
   }
 
@@ -131,8 +118,7 @@ export class AirtableIntegrationComponent {
       return;
     }
 
-    const selected = this.tables().find(table => table.id === tableIdOrName);
-    const isUsersEntity = selected?.name.toLowerCase() === 'users';
+    const isUsersEntity = tableIdOrName.toLowerCase() === 'users';
     const syncRequest = isUsersEntity
       ? this.api.syncUsers(baseId)
       : this.api.syncTickets(baseId, tableIdOrName);
