@@ -11,7 +11,12 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AgGridAngular } from 'ag-grid-angular';
-import { ColDef, GridApi, GridReadyEvent } from 'ag-grid-community';
+import {
+  ColDef,
+  GridApi,
+  GridReadyEvent,
+  ValueFormatterParams,
+} from 'ag-grid-community';
 import {
   AirtableBase,
   AirtableSyncApi,
@@ -221,6 +226,7 @@ export class AirtableIntegrationComponent {
           field,
           headerName: this.toTitleCase(field),
           pinned: field === 'recordId' ? ('left' as const) : undefined,
+          valueFormatter: params => this.formatCellValue(params),
         }));
 
         this.gridColumnDefs.set(columns);
@@ -267,6 +273,33 @@ export class AirtableIntegrationComponent {
     return value
       .replace(/[_-]+/g, ' ')
       .replace(/\b\w/g, char => char.toUpperCase());
+  }
+
+  private formatCellValue(params: ValueFormatterParams): string {
+    const { value } = params;
+    if (value === null || value === undefined) {
+      return '';
+    }
+
+    if (typeof value === 'object') {
+      return JSON.stringify(value);
+    }
+
+    if (typeof value !== 'string') {
+      return String(value);
+    }
+
+    const trimmed = value.trim();
+    if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) {
+      return value;
+    }
+
+    try {
+      const parsed = JSON.parse(trimmed);
+      return JSON.stringify(parsed);
+    } catch {
+      return value;
+    }
   }
 
   private showMessage(message: string): void {
