@@ -7,6 +7,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AgGridAngular } from 'ag-grid-angular';
@@ -28,6 +29,7 @@ import {
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatProgressBarModule,
     MatSelectModule,
     MatSnackBarModule,
     AgGridAngular,
@@ -44,6 +46,10 @@ export class AirtableIntegrationComponent {
   protected readonly selectedEntityId = signal('');
   protected readonly selectedEntityName = signal('');
   protected readonly searchKeyword = signal('');
+  protected readonly loadingBases = signal(false);
+  protected readonly loadingTables = signal(false);
+  protected readonly syncingEntity = signal(false);
+  protected readonly loadingEntityData = signal(false);
   protected readonly rowData = signal<Array<Record<string, unknown>>>([]);
   protected readonly displayedRowCount = signal(0);
   protected readonly gridColumnDefs = signal<ColDef[]>([
@@ -54,6 +60,14 @@ export class AirtableIntegrationComponent {
 
   protected readonly canSyncEntity = computed(
     () => Boolean(this.selectedBaseId()) && Boolean(this.selectedEntityId()),
+  );
+
+  protected readonly isBusy = computed(
+    () =>
+      this.loadingBases() ||
+      this.loadingTables() ||
+      this.syncingEntity() ||
+      this.loadingEntityData(),
   );
 
   protected readonly defaultColDef: ColDef = {
@@ -116,6 +130,7 @@ export class AirtableIntegrationComponent {
   }
 
   protected loadBases(): void {
+    this.loadingBases.set(true);
     this.api.syncBases().subscribe({
       next: result => {
         this.bases.set(result.bases);
@@ -127,6 +142,7 @@ export class AirtableIntegrationComponent {
         this.showMessage(`Loaded ${result.count} bases.`);
       },
       error: () => this.showMessage('Failed to load bases.'),
+      complete: () => this.loadingBases.set(false),
     });
   }
 
@@ -137,6 +153,7 @@ export class AirtableIntegrationComponent {
       return;
     }
 
+    this.loadingTables.set(true);
     this.api.syncTables(baseId).subscribe({
       next: result => {
         this.tables.set(result.tables);
@@ -145,6 +162,7 @@ export class AirtableIntegrationComponent {
         this.showMessage(`Loaded ${result.count} collections.`);
       },
       error: () => this.showMessage('Failed to load tables.'),
+      complete: () => this.loadingTables.set(false),
     });
   }
 
@@ -163,6 +181,7 @@ export class AirtableIntegrationComponent {
       ? this.api.syncUsers(baseId)
       : this.api.syncTickets(baseId, tableId);
 
+    this.syncingEntity.set(true);
     syncRequest.subscribe({
       next: result => {
         this.showMessage(
@@ -171,6 +190,7 @@ export class AirtableIntegrationComponent {
         this.loadEntityData();
       },
       error: () => this.showMessage('Entity sync failed.'),
+      complete: () => this.syncingEntity.set(false),
     });
   }
 
@@ -185,6 +205,7 @@ export class AirtableIntegrationComponent {
 
     const aliases = tableId === tableName ? [] : [tableName];
 
+    this.loadingEntityData.set(true);
     this.api.getCollectionData(baseId, tableId, aliases).subscribe({
       next: result => {
         const columns: ColDef[] = result.fields.map(field => ({
@@ -198,6 +219,7 @@ export class AirtableIntegrationComponent {
         this.updateGridData(result.rows, columns);
       },
       error: () => this.showMessage('Failed to load collection data.'),
+      complete: () => this.loadingEntityData.set(false),
     });
   }
 

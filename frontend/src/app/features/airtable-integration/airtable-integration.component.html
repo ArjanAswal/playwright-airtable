@@ -1,5 +1,9 @@
 <section class="page">
     <mat-card class="shell">
+        <ng-container *ngIf="isBusy()">
+            <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+        </ng-container>
+
         <div class="topbar">
             <div>
                 <h1>Raw Data Explorer</h1>
@@ -7,8 +11,10 @@
             </div>
 
             <div class="topbar-actions">
-                <button mat-flat-button color="primary" (click)="connectAirtable()">Connect</button>
-                <button mat-stroked-button color="warn" [disabled]="!isConnected()" (click)="disconnectAirtable()">
+                <button mat-flat-button color="primary" [disabled]="isBusy()"
+                    (click)="connectAirtable()">Connect</button>
+                <button mat-stroked-button color="warn" [disabled]="!isConnected() || isBusy()"
+                    (click)="disconnectAirtable()">
                     Disconnect
                 </button>
             </div>
@@ -24,39 +30,39 @@
 
             <mat-form-field appearance="fill">
                 <mat-label>Project (Base)</mat-label>
-                <mat-select [ngModel]="selectedBaseId()" (ngModelChange)="selectedBaseId.set($event); onBaseChanged()">
+                <mat-select [disabled]="isBusy()" [ngModel]="selectedBaseId()"
+                    (ngModelChange)="selectedBaseId.set($event); onBaseChanged()">
                     @for (base of bases(); track base.id) {
-                        <mat-option [value]="base.id">{{ base.name }}</mat-option>
+                    <mat-option [value]="base.id">{{ base.name }}</mat-option>
                     }
                 </mat-select>
             </mat-form-field>
 
             <mat-form-field appearance="fill">
                 <mat-label>Entity</mat-label>
-                <mat-select [ngModel]="selectedEntityId()" (ngModelChange)="onEntityChanged($event)">
+                <mat-select [disabled]="isBusy()" [ngModel]="selectedEntityId()"
+                    (ngModelChange)="onEntityChanged($event)">
                     @for (table of tables(); track table.id) {
-                        <mat-option [value]="table.id">{{ table.name }}</mat-option>
+                    <mat-option [value]="table.id">{{ table.name }}</mat-option>
                     }
                 </mat-select>
             </mat-form-field>
 
             <mat-form-field appearance="fill">
                 <mat-label>Search</mat-label>
-                <input
-                    matInput
-                    [ngModel]="searchKeyword()"
-                    (ngModelChange)="searchKeyword.set($event)"
-                    placeholder="keyword across all columns"
-                />
+                <input matInput [disabled]="isBusy()" [ngModel]="searchKeyword()"
+                    (ngModelChange)="searchKeyword.set($event)" placeholder="keyword across all columns" />
                 <mat-icon matSuffix>search</mat-icon>
             </mat-form-field>
 
             <div class="toolbar-actions">
-                <button mat-stroked-button (click)="loadBases()">Refresh Bases</button>
-                <button mat-raised-button color="primary" [disabled]="!canSyncEntity()" (click)="syncSelectedEntity()">
+                <button mat-stroked-button [disabled]="isBusy()" (click)="loadBases()">Refresh Bases</button>
+                <button mat-raised-button color="primary" [disabled]="!canSyncEntity() || isBusy()"
+                    (click)="syncSelectedEntity()">
                     Sync
                 </button>
-                <button mat-raised-button color="accent" [disabled]="!canSyncEntity()" (click)="loadEntityData()">
+                <button mat-raised-button color="accent" [disabled]="!canSyncEntity() || isBusy()"
+                    (click)="loadEntityData()">
                     Load
                 </button>
             </div>
@@ -67,13 +73,8 @@
             <span>{{ isConnected() ? 'Connected' : 'Disconnected' }}</span>
         </div>
 
-        <ag-grid-angular
-            class="ag-theme-quartz data-grid"
-            [columnDefs]="gridColumnDefs()"
-            [defaultColDef]="defaultColDef"
-            [rowData]="rowData()"
-            [quickFilterText]="searchKeyword()"
-            (gridReady)="onGridReady($event)"
-        />
+        <ag-grid-angular class="ag-theme-quartz data-grid" [columnDefs]="gridColumnDefs()"
+            [defaultColDef]="defaultColDef" [rowData]="rowData()" [quickFilterText]="searchKeyword()"
+            (gridReady)="onGridReady($event)" />
     </mat-card>
 </section>

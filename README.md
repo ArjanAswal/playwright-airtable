@@ -22,7 +22,6 @@
 - Airtable OAuth is the only authentication flow used.
 - Start auth with `GET /api/auth/airtable/start`.
 - On callback, backend stores Airtable tokens and sets an HTTP-only session cookie used for subsequent sync calls.
-- `AUTH_DEFAULT_USER_ID` is only a bootstrap identifier for first-time local OAuth initiation before a cookie exists.
 
 ## Frontend setup
 1. Start frontend:
