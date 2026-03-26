@@ -87,12 +87,17 @@ export class AirtableSyncApi {
     );
   }
 
-  getCollectionData(baseId: string, tableIdOrName: string) {
+  getCollectionData(
+    baseId: string,
+    tableIdOrName: string,
+    tableAliases: string[] = [],
+  ) {
     return this.http.post<CollectionDataResponse>(
       `${this.apiUrl}/sync/collection-data`,
       {
         baseId,
         tableIdOrName,
+        tableAliases,
       },
       this.withCredentials,
     );

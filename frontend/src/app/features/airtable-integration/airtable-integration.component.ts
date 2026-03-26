@@ -41,18 +41,19 @@ export class AirtableIntegrationComponent {
   protected readonly bases = signal<AirtableBase[]>([]);
   protected readonly tables = signal<AirtableTable[]>([]);
   protected readonly selectedBaseId = signal('');
-  protected readonly selectedEntity = signal('');
+  protected readonly selectedEntityId = signal('');
+  protected readonly selectedEntityName = signal('');
   protected readonly searchKeyword = signal('');
   protected readonly rowData = signal<Array<Record<string, unknown>>>([]);
   protected readonly displayedRowCount = signal(0);
   protected readonly gridColumnDefs = signal<ColDef[]>([
-    { field: 'recordId', headerName: 'Record ID' },
+    { field: 'recordId', headerName: 'Record ID', pinned: 'left' },
     { field: 'createdTime', headerName: 'Created' },
     { field: 'syncedAt', headerName: 'Synced' },
   ]);
 
   protected readonly canSyncEntity = computed(
-    () => Boolean(this.selectedBaseId()) && Boolean(this.selectedEntity()),
+    () => Boolean(this.selectedBaseId()) && Boolean(this.selectedEntityId()),
   );
 
   protected readonly defaultColDef: ColDef = {
@@ -95,7 +96,8 @@ export class AirtableIntegrationComponent {
         this.bases.set([]);
         this.tables.set([]);
         this.selectedBaseId.set('');
-        this.selectedEntity.set('');
+        this.selectedEntityId.set('');
+        this.selectedEntityName.set('');
         this.searchKeyword.set('');
         this.updateGridData([], this.gridColumnDefs());
         this.showMessage('Disconnected from Airtable session.');
@@ -119,7 +121,8 @@ export class AirtableIntegrationComponent {
         this.bases.set(result.bases);
         this.tables.set([]);
         this.selectedBaseId.set('');
-        this.selectedEntity.set('');
+        this.selectedEntityId.set('');
+        this.selectedEntityName.set('');
         this.updateGridData([], this.gridColumnDefs());
         this.showMessage(`Loaded ${result.count} bases.`);
       },
@@ -137,7 +140,8 @@ export class AirtableIntegrationComponent {
     this.api.syncTables(baseId).subscribe({
       next: result => {
         this.tables.set(result.tables);
-        this.selectedEntity.set('');
+        this.selectedEntityId.set('');
+        this.selectedEntityName.set('');
         this.showMessage(`Loaded ${result.count} collections.`);
       },
       error: () => this.showMessage('Failed to load tables.'),
@@ -146,17 +150,18 @@ export class AirtableIntegrationComponent {
 
   protected syncSelectedEntity(): void {
     const baseId = this.selectedBaseId();
-    const tableIdOrName = this.selectedEntity();
+    const tableId = this.selectedEntityId();
+    const tableName = this.selectedEntityName();
 
-    if (!baseId || !tableIdOrName) {
+    if (!baseId || !tableId || !tableName) {
       this.showMessage('Select both base and entity.');
       return;
     }
 
-    const isUsersEntity = tableIdOrName.toLowerCase() === 'users';
+    const isUsersEntity = tableName.toLowerCase() === 'users';
     const syncRequest = isUsersEntity
       ? this.api.syncUsers(baseId)
-      : this.api.syncTickets(baseId, tableIdOrName);
+      : this.api.syncTickets(baseId, tableId);
 
     syncRequest.subscribe({
       next: result => {
@@ -171,23 +176,26 @@ export class AirtableIntegrationComponent {
 
   protected loadEntityData(): void {
     const baseId = this.selectedBaseId();
-    const tableIdOrName = this.selectedEntity();
-    if (!baseId || !tableIdOrName) {
+    const tableId = this.selectedEntityId();
+    const tableName = this.selectedEntityName();
+    if (!baseId || !tableId || !tableName) {
       this.showMessage('Select a base and entity first.');
       return;
     }
 
-    this.api.getCollectionData(baseId, tableIdOrName).subscribe({
+    const aliases = tableId === tableName ? [] : [tableName];
+
+    this.api.getCollectionData(baseId, tableId, aliases).subscribe({
       next: result => {
-        this.rowData.set(result.rows);
-        this.gridColumnDefs.set(
-          result.fields.map(field => ({
-            field,
-            headerName: this.toTitleCase(field),
-          })),
-        );
+        const columns: ColDef[] = result.fields.map(field => ({
+          field,
+          headerName: this.toTitleCase(field),
+          pinned: field === 'recordId' ? ('left' as const) : undefined,
+        }));
+
+        this.gridColumnDefs.set(columns);
         this.showMessage(`Loaded ${result.count} rows.`);
-        this.updateGridData(result.rows, this.gridColumnDefs());
+        this.updateGridData(result.rows, columns);
       },
       error: () => this.showMessage('Failed to load collection data.'),
     });
@@ -195,12 +203,16 @@ export class AirtableIntegrationComponent {
 
   protected onBaseChanged(): void {
     this.tables.set([]);
-    this.selectedEntity.set('');
+    this.selectedEntityId.set('');
+    this.selectedEntityName.set('');
     this.updateGridData([], this.gridColumnDefs());
     this.loadTables();
   }
 
-  protected onEntityChanged(): void {
+  protected onEntityChanged(entityId: string): void {
+    const table = this.tables().find(item => item.id === entityId);
+    this.selectedEntityId.set(entityId);
+    this.selectedEntityName.set(table?.name ?? '');
     this.updateGridData([], this.gridColumnDefs());
   }
 

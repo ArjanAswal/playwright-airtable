@@ -102,11 +102,16 @@ export async function getSyncedCollectionData(
   userId: string,
   baseId: string,
   tableIdOrName: string,
+  tableAliases: string[] = [],
 ) {
+  const tableKeys = Array.from(
+    new Set([tableIdOrName, ...tableAliases].filter(Boolean)),
+  );
+
   const docs = await AirtablePageModel.find({
     userId,
     baseId,
-    tableIdOrName,
+    tableIdOrName: { $in: tableKeys },
   })
     .sort({ createdTime: -1 })
     .lean();

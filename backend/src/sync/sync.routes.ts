@@ -11,6 +11,9 @@ export const syncRouter = Router();
 
 const baseSchema = z.object({ baseId: z.string().min(1) });
 const tableSchema = baseSchema.extend({ tableIdOrName: z.string().min(1) });
+const collectionDataSchema = tableSchema.extend({
+  tableAliases: z.array(z.string().min(1)).optional(),
+});
 
 syncRouter.post('/bases', async (req, res) => {
   try {
@@ -96,8 +99,15 @@ syncRouter.post('/collection-data', async (req, res) => {
       return;
     }
 
-    const { baseId, tableIdOrName } = tableSchema.parse(req.body ?? {});
-    const result = await getSyncedCollectionData(userId, baseId, tableIdOrName);
+    const { baseId, tableIdOrName, tableAliases } = collectionDataSchema.parse(
+      req.body ?? {},
+    );
+    const result = await getSyncedCollectionData(
+      userId,
+      baseId,
+      tableIdOrName,
+      tableAliases,
+    );
     res.json(result);
   } catch (error) {
     res.status(400).json({

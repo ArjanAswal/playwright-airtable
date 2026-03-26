@@ -1,67 +1,81 @@
 .page {
-  max-width: 1400px;
-  margin: 18px auto;
-  padding: 0 12px 16px;
-  display: grid;
-  gap: 12px;
+  max-width: 1500px;
+  margin: 14px auto;
+  padding: 0 14px 14px;
 }
 
-mat-card {
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.96);
-  border: 1px solid #d8d9de;
+.shell {
+  border-radius: 16px;
+  background: #f8f9fb;
+  border: 1px solid #d3d8e2;
+  padding: 14px;
 }
 
-.header-card {
-  padding: 12px 14px;
-}
-
-.header-title-row {
+.topbar {
   display: flex;
-  align-items: center;
-  margin-bottom: 10px;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 12px;
 }
 
 h1 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.45rem;
   font-weight: 700;
+  color: #182130;
 }
 
-.controls-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
-  gap: 10px;
-  align-items: end;
+p {
+  margin: 4px 0 0;
+  color: #596273;
+  font-size: 0.92rem;
 }
 
-.control-buttons {
+.topbar-actions,
+.toolbar-actions {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
 }
 
-.grid-card {
-  padding: 8px;
+.toolbar {
+  display: grid;
+  grid-template-columns: 180px 1fr 1fr 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+::ng-deep .mat-mdc-form-field-subscript-wrapper {
+  display: none;
 }
 
 .grid-meta {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 0.85rem;
-  color: #4e596d;
-  padding: 4px 8px 10px;
+  font-size: 0.88rem;
+  color: #455063;
+  padding: 0 2px 8px;
 }
 
 .data-grid {
   width: 100%;
-  height: calc(100vh - 280px);
-  min-height: 460px;
+  height: calc(100vh - 300px);
+  min-height: 500px;
+  border: 1px solid #cfd6e2;
+  border-radius: 10px;
+  overflow: hidden;
 }
 
 @media (max-width: 768px) {
-  .controls-grid {
+  .topbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .toolbar {
     grid-template-columns: 1fr;
   }
 
