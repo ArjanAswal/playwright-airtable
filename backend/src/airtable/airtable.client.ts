@@ -1,4 +1,4 @@
-import axios, { AxiosError, AxiosInstance } from 'axios';
+import Airtable from 'airtable';
 import { ensureFreshAccessToken } from '../auth/airtable-oauth.service.js';
 import { fetchAllPages } from './pagination.js';
 import {
@@ -8,40 +8,42 @@ import {
   AirtableTable,
 } from './types.js';
 
-const API_BASE_URL = 'https://api.airtable.com/v0';
-
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 export class AirtableClient {
-  private readonly http: AxiosInstance;
+  constructor() {}
 
-  constructor() {
-    this.http = axios.create({
-      baseURL: API_BASE_URL,
-      timeout: 20000,
-    });
-  }
-
-  private async requestWithRetry<T>(
+  private async runGetAction<T>(
     userId: string,
+    baseId: string,
     path: string,
     params?: Record<string, string | number | boolean | undefined>,
   ): Promise<T> {
+    const token = await ensureFreshAccessToken(userId);
+    const sdk = new Airtable({ apiKey: token, requestTimeout: 20000 });
+    const base = sdk.base(baseId);
+
+    const response = await base.makeRequest({
+      method: 'GET',
+      path,
+      qs: params,
+    });
+
+    return response.body as T;
+  }
+
+  private async requestWithRetry<T>(runner: () => Promise<T>): Promise<T> {
     let attempts = 0;
 
     while (attempts < 5) {
       try {
-        const token = await ensureFreshAccessToken(userId);
-        const response = await this.http.get<T>(path, {
-          headers: { Authorization: `Bearer ${token}` },
-          params,
-        });
-        return response.data;
+        return await runner();
       } catch (error) {
         attempts += 1;
-        const status = (error as AxiosError).response?.status;
+        const errorWithStatus = error as { statusCode?: number };
+        const status = errorWithStatus.statusCode;
         const retryable =
           status === 429 || (status !== undefined && status >= 500);
 
@@ -57,17 +59,19 @@ export class AirtableClient {
   }
 
   async fetchBases(userId: string): Promise<AirtableBase[]> {
-    const result = await this.requestWithRetry<{ bases: AirtableBase[] }>(
-      userId,
-      '/meta/bases',
+    const result = await this.requestWithRetry(() =>
+      this.runGetAction<{ bases: AirtableBase[] }>(userId, 'meta', '/bases'),
     );
     return result.bases;
   }
 
   async fetchTables(userId: string, baseId: string): Promise<AirtableTable[]> {
-    const result = await this.requestWithRetry<{ tables: AirtableTable[] }>(
-      userId,
-      `/meta/bases/${baseId}/tables`,
+    const result = await this.requestWithRetry(() =>
+      this.runGetAction<{ tables: AirtableTable[] }>(
+        userId,
+        'meta',
+        `/bases/${encodeURIComponent(baseId)}/tables`,
+      ),
     );
     return result.tables;
   }
@@ -79,12 +83,15 @@ export class AirtableClient {
   ): Promise<AirtableRecord[]> {
     const encodedTable = encodeURIComponent(tableIdOrName);
     const { items } = await fetchAllPages(offset =>
-      this.requestWithRetry<AirtableListResponse<AirtableRecord>>(
-        userId,
-        `/${baseId}/${encodedTable}`,
-        {
-          offset,
-        },
+      this.requestWithRetry(() =>
+        this.runGetAction<AirtableListResponse<AirtableRecord>>(
+          userId,
+          baseId,
+          `/${encodedTable}`,
+          {
+            offset,
+          },
+        ),
       ),
     );
 
