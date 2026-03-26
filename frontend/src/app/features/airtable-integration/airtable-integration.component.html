@@ -1,0 +1,64 @@
+<section class="page">
+    <mat-card class="hero">
+        <h1>Airtable Integration</h1>
+        <p>Connect Airtable with OAuth, discover bases and tables, then trigger manual sync for Tickets and Users.</p>
+
+        <div class="toolbar">
+            <mat-form-field appearance="outline">
+                <mat-label>User ID</mat-label>
+                <input matInput [ngModel]="userId()" (ngModelChange)="userId.set($event)" />
+            </mat-form-field>
+
+            <button mat-flat-button color="primary" (click)="connectAirtable()">
+                <mat-icon>link</mat-icon>
+                Connect Airtable
+            </button>
+            <button mat-stroked-button (click)="loadBases()">
+                <mat-icon>cloud_download</mat-icon>
+                Load Bases
+            </button>
+        </div>
+    </mat-card>
+
+    <mat-card>
+        <div class="selectors">
+            <mat-form-field appearance="outline">
+                <mat-label>Base</mat-label>
+                <mat-select [ngModel]="selectedBaseId()" (ngModelChange)="selectedBaseId.set($event)">
+                    @for (base of bases(); track base.id) {
+                    <mat-option [value]="base.id">{{ base.name }} ({{ base.id }})</mat-option>
+                    }
+                </mat-select>
+            </mat-form-field>
+
+            <button mat-stroked-button (click)="loadTables()">
+                <mat-icon>table_view</mat-icon>
+                Load Tables
+            </button>
+
+            <mat-form-field appearance="outline">
+                <mat-label>Table</mat-label>
+                <mat-select [ngModel]="selectedTable()" (ngModelChange)="selectedTable.set($event)">
+                    @for (table of tables(); track table.id) {
+                    <mat-option [value]="table.id">{{ table.name }} ({{ table.id }})</mat-option>
+                    }
+                </mat-select>
+            </mat-form-field>
+        </div>
+
+        <div class="actions">
+            <button mat-raised-button color="primary" [disabled]="!canSyncTickets()" (click)="syncTickets()">
+                Sync Tickets
+            </button>
+            <button mat-raised-button color="accent" [disabled]="!selectedBaseId()" (click)="syncUsers()">
+                Sync Users
+            </button>
+        </div>
+    </mat-card>
+
+    <mat-card>
+        <h2>Sync Results</h2>
+        <ag-grid-angular class="ag-theme-quartz summary-grid" [columnDefs]="columnDefs" [defaultColDef]="defaultColDef"
+            [rowData]="summaryRows()" />
+    </mat-card>
+</section>

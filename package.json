@@ -1,0 +1,18 @@
+{
+    "name": "sredio",
+    "private": true,
+    "version": "0.1.0",
+    "engines": {
+        "node": ">=22.0.0"
+    },
+    "workspaces": [
+        "backend",
+        "frontend"
+    ],
+    "scripts": {
+        "install:all": "npm install --workspaces",
+        "dev:backend": "npm --workspace backend run dev",
+        "dev:frontend": "npm --workspace frontend run start",
+        "build": "npm --workspace backend run build && npm --workspace frontend run build"
+    }
+}
