@@ -72,15 +72,31 @@ export class AirtableIntegrationComponent {
     private readonly route: ActivatedRoute,
     private readonly snackBar: MatSnackBar,
   ) {
-    this.api.getAuthenticatedUser().subscribe({
-      next: user => this.authenticatedUserId.set(user.userId),
-      error: () => this.showMessage('Using default authenticated context.'),
+    this.api.devLogin().subscribe({
+      next: auth => {
+        this.api.setAuthToken(auth.token);
+        this.loadAuthenticatedUser();
+      },
+      error: () => {
+        // In production, clients should bring an IdP token; dev-login may be disabled.
+        this.loadAuthenticatedUser();
+      },
     });
 
     this.route.queryParamMap.subscribe(params => {
       if (params.get('connected') === 'true') {
         this.showMessage('Airtable connected. Load bases to continue.');
       }
+    });
+  }
+
+  private loadAuthenticatedUser(): void {
+    this.api.getAuthenticatedUser().subscribe({
+      next: user => this.authenticatedUserId.set(user.userId),
+      error: () =>
+        this.showMessage(
+          'No authenticated user context found. Provide an IdP JWT token or enable dev login.',
+        ),
     });
   }
 

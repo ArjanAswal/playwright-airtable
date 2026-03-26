@@ -16,11 +16,34 @@ export type AuthUser = {
   userId: string;
 };
 
+export type DevLoginResponse = {
+  userId: string;
+  token: string;
+};
+
+const AUTH_TOKEN_KEY = 'sredio_auth_token';
+
 @Injectable({ providedIn: 'root' })
 export class AirtableSyncApi {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = environment.apiUrl;
   private readonly withCredentials = { withCredentials: true };
+
+  setAuthToken(token: string): void {
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
+  }
+
+  clearAuthToken(): void {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  }
+
+  devLogin(userId?: string) {
+    return this.http.post<DevLoginResponse>(
+      `${this.apiUrl}/auth/airtable/dev-login`,
+      userId ? { userId } : {},
+      this.withCredentials,
+    );
+  }
 
   startOAuth(): void {
     const url = `${this.apiUrl}/auth/airtable/start`;
