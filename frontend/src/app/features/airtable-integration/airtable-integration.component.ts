@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AgGridAngular } from 'ag-grid-angular';
@@ -14,7 +15,6 @@ import {
   AirtableBase,
   AirtableSyncApi,
   AirtableTable,
-  SyncSummary,
 } from '../../core/api/airtable-sync.api';
 
 @Component({
@@ -27,6 +27,7 @@ import {
     MatCardModule,
     MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatSelectModule,
     MatSnackBarModule,
     AgGridAngular,
@@ -35,36 +36,31 @@ import {
   styleUrl: './airtable-integration.component.scss',
 })
 export class AirtableIntegrationComponent {
+  protected readonly activeIntegration = signal('airtable');
   protected readonly authenticatedUserId = signal('');
   protected readonly bases = signal<AirtableBase[]>([]);
   protected readonly tables = signal<AirtableTable[]>([]);
   protected readonly selectedBaseId = signal('');
-  protected readonly selectedTable = signal('');
-  protected readonly summaryRows = signal<
-    Array<{ target: string } & SyncSummary>
-  >([]);
+  protected readonly selectedEntity = signal('');
+  protected readonly searchKeyword = signal('');
+  protected readonly rowData = signal<Array<Record<string, unknown>>>([]);
+  protected readonly gridColumnDefs = signal<ColDef[]>([
+    { field: 'recordId', headerName: 'Record ID' },
+    { field: 'createdTime', headerName: 'Created' },
+    { field: 'syncedAt', headerName: 'Synced' },
+  ]);
 
-  protected readonly canSyncTickets = computed(
-    () => Boolean(this.selectedBaseId()) && Boolean(this.selectedTable()),
+  protected readonly canSyncEntity = computed(
+    () => Boolean(this.selectedBaseId()) && Boolean(this.selectedEntity()),
   );
 
-  protected readonly columnDefs: ColDef[] = [
-    { field: 'target', headerName: 'Target', flex: 1 },
-    { field: 'fetched', headerName: 'Fetched', width: 110 },
-    { field: 'inserted', headerName: 'Inserted', width: 110 },
-    { field: 'updated', headerName: 'Updated', width: 110 },
-    { field: 'skipped', headerName: 'Skipped', width: 110 },
-    {
-      field: 'errors',
-      headerName: 'Errors',
-      flex: 2,
-      valueGetter: ({ data }) =>
-        Array.isArray(data?.errors) ? data.errors.join(' | ') : '',
-    },
-  ];
   protected readonly defaultColDef: ColDef = {
     sortable: true,
+    filter: true,
+    floatingFilter: true,
     resizable: true,
+    flex: 1,
+    minWidth: 140,
   };
 
   constructor(
@@ -101,7 +97,8 @@ export class AirtableIntegrationComponent {
         this.bases.set(result.bases);
         this.tables.set([]);
         this.selectedBaseId.set('');
-        this.selectedTable.set('');
+        this.selectedEntity.set('');
+        this.rowData.set([]);
         this.showMessage(`Loaded ${result.count} bases.`);
       },
       error: () => this.showMessage('Failed to load bases.'),
@@ -118,49 +115,77 @@ export class AirtableIntegrationComponent {
     this.api.syncTables(baseId).subscribe({
       next: result => {
         this.tables.set(result.tables);
-        this.selectedTable.set('');
-        this.showMessage(`Loaded ${result.count} tables.`);
+        this.selectedEntity.set('');
+        this.showMessage(`Loaded ${result.count} collections.`);
       },
       error: () => this.showMessage('Failed to load tables.'),
     });
   }
 
-  protected syncTickets(): void {
+  protected syncSelectedEntity(): void {
     const baseId = this.selectedBaseId();
-    const tableIdOrName = this.selectedTable();
+    const tableIdOrName = this.selectedEntity();
 
     if (!baseId || !tableIdOrName) {
-      this.showMessage('Select both base and table.');
+      this.showMessage('Select both base and entity.');
       return;
     }
 
-    this.api.syncTickets(baseId, tableIdOrName).subscribe({
+    const selected = this.tables().find(table => table.id === tableIdOrName);
+    const isUsersEntity = selected?.name.toLowerCase() === 'users';
+    const syncRequest = isUsersEntity
+      ? this.api.syncUsers(baseId)
+      : this.api.syncTickets(baseId, tableIdOrName);
+
+    syncRequest.subscribe({
       next: result => {
-        this.pushSummaryRow(`Tickets: ${tableIdOrName}`, result);
-        this.showMessage('Tickets sync complete.');
+        this.showMessage(
+          `Sync complete. Fetched ${result.fetched}, inserted ${result.inserted}, updated ${result.updated}.`,
+        );
+        this.loadEntityData();
       },
-      error: () => this.showMessage('Tickets sync failed.'),
+      error: () => this.showMessage('Entity sync failed.'),
     });
   }
 
-  protected syncUsers(): void {
+  protected loadEntityData(): void {
     const baseId = this.selectedBaseId();
-    if (!baseId) {
-      this.showMessage('Select a base first.');
+    const tableIdOrName = this.selectedEntity();
+    if (!baseId || !tableIdOrName) {
+      this.showMessage('Select a base and entity first.');
       return;
     }
 
-    this.api.syncUsers(baseId).subscribe({
+    this.api.getCollectionData(baseId, tableIdOrName).subscribe({
       next: result => {
-        this.pushSummaryRow('Users', result);
-        this.showMessage('Users sync complete.');
+        this.rowData.set(result.rows);
+        this.gridColumnDefs.set(
+          result.fields.map(field => ({
+            field,
+            headerName: this.toTitleCase(field),
+          })),
+        );
+        this.showMessage(`Loaded ${result.count} rows.`);
       },
-      error: () => this.showMessage('Users sync failed.'),
+      error: () => this.showMessage('Failed to load collection data.'),
     });
   }
 
-  private pushSummaryRow(target: string, result: SyncSummary): void {
-    this.summaryRows.set([{ target, ...result }, ...this.summaryRows()]);
+  protected onBaseChanged(): void {
+    this.tables.set([]);
+    this.selectedEntity.set('');
+    this.rowData.set([]);
+    this.loadTables();
+  }
+
+  protected onEntityChanged(): void {
+    this.rowData.set([]);
+  }
+
+  private toTitleCase(value: string): string {
+    return value
+      .replace(/[_-]+/g, ' ')
+      .replace(/\b\w/g, char => char.toUpperCase());
   }
 
   private showMessage(message: string): void {

@@ -1,60 +1,63 @@
 <section class="page">
-    <mat-card class="hero">
-        <h1>Airtable Integration</h1>
-        <p>Connect Airtable with OAuth, discover bases and tables, then trigger manual sync for Tickets and Users.</p>
-        <p class="auth-context">Authenticated user: {{ authenticatedUserId() || 'loading...' }}</p>
-
-        <div class="toolbar">
-            <button mat-flat-button color="primary" (click)="connectAirtable()">
-                <mat-icon>link</mat-icon>
-                Connect Airtable
-            </button>
-            <button mat-stroked-button (click)="loadBases()">
-                <mat-icon>cloud_download</mat-icon>
-                Load Bases
-            </button>
+    <mat-card class="header-card">
+        <div class="header-title-row">
+            <h1>Raw Data</h1>
+            <span class="auth-context">
+                Session: {{ authenticatedUserId() || 'not connected' }}
+            </span>
         </div>
-    </mat-card>
 
-    <mat-card>
-        <div class="selectors">
+        <div class="controls-grid">
             <mat-form-field appearance="outline">
-                <mat-label>Base</mat-label>
-                <mat-select [ngModel]="selectedBaseId()" (ngModelChange)="selectedBaseId.set($event)">
+                <mat-label>Active Integrations</mat-label>
+                <mat-select [ngModel]="activeIntegration()" (ngModelChange)="activeIntegration.set($event)">
+                    <mat-option value="airtable">Airtable</mat-option>
+                </mat-select>
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+                <mat-label>Project (Base)</mat-label>
+                <mat-select [ngModel]="selectedBaseId()" (ngModelChange)="selectedBaseId.set($event); onBaseChanged()">
                     @for (base of bases(); track base.id) {
-                    <mat-option [value]="base.id">{{ base.name }} ({{ base.id }})</mat-option>
+                    <mat-option [value]="base.id">{{ base.name }}</mat-option>
                     }
                 </mat-select>
             </mat-form-field>
-
-            <button mat-stroked-button (click)="loadTables()">
-                <mat-icon>table_view</mat-icon>
-                Load Tables
-            </button>
 
             <mat-form-field appearance="outline">
-                <mat-label>Table</mat-label>
-                <mat-select [ngModel]="selectedTable()" (ngModelChange)="selectedTable.set($event)">
+                <mat-label>Entity</mat-label>
+                <mat-select [ngModel]="selectedEntity()"
+                    (ngModelChange)="selectedEntity.set($event); onEntityChanged()">
                     @for (table of tables(); track table.id) {
-                    <mat-option [value]="table.id">{{ table.name }} ({{ table.id }})</mat-option>
+                    <mat-option [value]="table.id">{{ table.name }}</mat-option>
                     }
                 </mat-select>
             </mat-form-field>
-        </div>
 
-        <div class="actions">
-            <button mat-raised-button color="primary" [disabled]="!canSyncTickets()" (click)="syncTickets()">
-                Sync Tickets
-            </button>
-            <button mat-raised-button color="accent" [disabled]="!selectedBaseId()" (click)="syncUsers()">
-                Sync Users
-            </button>
+            <mat-form-field appearance="outline">
+                <mat-label>Search</mat-label>
+                <input matInput [ngModel]="searchKeyword()" (ngModelChange)="searchKeyword.set($event)"
+                    placeholder="Keyword across all columns" />
+                <mat-icon matSuffix>search</mat-icon>
+            </mat-form-field>
+
+            <div class="control-buttons">
+                <button mat-flat-button color="primary" (click)="connectAirtable()">
+                    Connect Airtable
+                </button>
+                <button mat-stroked-button (click)="loadBases()">Load Bases</button>
+                <button mat-raised-button color="primary" [disabled]="!canSyncEntity()" (click)="syncSelectedEntity()">
+                    Sync Entity
+                </button>
+                <button mat-raised-button color="accent" [disabled]="!canSyncEntity()" (click)="loadEntityData()">
+                    Load Data
+                </button>
+            </div>
         </div>
     </mat-card>
 
-    <mat-card>
-        <h2>Sync Results</h2>
-        <ag-grid-angular class="ag-theme-quartz summary-grid" [columnDefs]="columnDefs" [defaultColDef]="defaultColDef"
-            [rowData]="summaryRows()" />
+    <mat-card class="grid-card">
+        <ag-grid-angular class="ag-theme-quartz data-grid" [columnDefs]="gridColumnDefs()"
+            [defaultColDef]="defaultColDef" [rowData]="rowData()" [quickFilterText]="searchKeyword()" />
     </mat-card>
 </section>

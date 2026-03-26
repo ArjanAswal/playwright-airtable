@@ -1,6 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { syncBases, syncTableRecords, syncTables } from './sync.service.js';
+import {
+  getSyncedCollectionData,
+  syncBases,
+  syncTableRecords,
+  syncTables,
+} from './sync.service.js';
 
 export const syncRouter = Router();
 
@@ -75,6 +80,24 @@ syncRouter.post('/users', async (req, res) => {
 
     const { baseId } = baseSchema.parse(req.body ?? {});
     const result = await syncTableRecords(userId, baseId, 'Users', 'users');
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : 'Invalid request',
+    });
+  }
+});
+
+syncRouter.post('/collection-data', async (req, res) => {
+  try {
+    const userId = req.auth?.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthenticated request.' });
+      return;
+    }
+
+    const { baseId, tableIdOrName } = tableSchema.parse(req.body ?? {});
+    const result = await getSyncedCollectionData(userId, baseId, tableIdOrName);
     res.json(result);
   } catch (error) {
     res.status(400).json({

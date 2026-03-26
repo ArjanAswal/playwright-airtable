@@ -2,6 +2,34 @@ import { airtableClient } from '../airtable/airtable.client.js';
 import { SyncSummary } from '../airtable/types.js';
 import { AirtablePageModel } from '../db/models/airtable-page.model.js';
 
+function normalizeValue(value: unknown): unknown {
+  if (value === null || value === undefined) {
+    return '';
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(normalizeValue).join(', ');
+  }
+
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+
+  if (typeof value === 'object') {
+    return JSON.stringify(value);
+  }
+
+  return value;
+}
+
+function normalizeFields(
+  fields: Record<string, unknown>,
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(fields).map(([key, value]) => [key, normalizeValue(value)]),
+  );
+}
+
 function emptySummary(): SyncSummary {
   return { fetched: 0, inserted: 0, updated: 0, skipped: 0, errors: [] };
 }
@@ -68,4 +96,41 @@ export async function syncTableRecords(
   }
 
   return summary;
+}
+
+export async function getSyncedCollectionData(
+  userId: string,
+  baseId: string,
+  tableIdOrName: string,
+) {
+  const docs = await AirtablePageModel.find({
+    userId,
+    baseId,
+    tableIdOrName,
+  })
+    .sort({ createdTime: -1 })
+    .lean();
+
+  const rows = docs.map(doc => ({
+    recordId: doc.airtableRecordId,
+    createdTime: doc.createdTime ? new Date(doc.createdTime).toISOString() : '',
+    syncedAt: doc.syncedAt ? new Date(doc.syncedAt).toISOString() : '',
+    ...normalizeFields((doc.fields ?? {}) as Record<string, unknown>),
+  }));
+
+  const dynamicFields = Array.from(
+    new Set(
+      rows.flatMap(row =>
+        Object.keys(row).filter(
+          key => !['recordId', 'createdTime', 'syncedAt'].includes(key),
+        ),
+      ),
+    ),
+  ).sort((a, b) => a.localeCompare(b));
+
+  return {
+    count: rows.length,
+    fields: ['recordId', 'createdTime', 'syncedAt', ...dynamicFields],
+    rows,
+  };
 }

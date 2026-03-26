@@ -12,6 +12,12 @@ export type SyncSummary = {
   errors: string[];
 };
 
+export type CollectionDataResponse = {
+  count: number;
+  fields: string[];
+  rows: Array<Record<string, unknown>>;
+};
+
 export type AuthUser = {
   userId: string;
 };
@@ -68,6 +74,17 @@ export class AirtableSyncApi {
       `${this.apiUrl}/sync/users`,
       {
         baseId,
+      },
+      this.withCredentials,
+    );
+  }
+
+  getCollectionData(baseId: string, tableIdOrName: string) {
+    return this.http.post<CollectionDataResponse>(
+      `${this.apiUrl}/sync/collection-data`,
+      {
+        baseId,
+        tableIdOrName,
       },
       this.withCredentials,
     );
