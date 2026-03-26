@@ -21,6 +21,18 @@ const tokenClient = axios.create({
   timeout: 20000,
 });
 
+function toBase64Url(value: Buffer): string {
+  return value.toString('base64url');
+}
+
+function generateCodeVerifier(): string {
+  return toBase64Url(crypto.randomBytes(32));
+}
+
+function generateCodeChallenge(codeVerifier: string): string {
+  return toBase64Url(crypto.createHash('sha256').update(codeVerifier).digest());
+}
+
 function basicAuthHeader(): string {
   const credentials = Buffer.from(
     `${env.AIRTABLE_CLIENT_ID}:${env.AIRTABLE_CLIENT_SECRET}`,
@@ -30,7 +42,10 @@ function basicAuthHeader(): string {
 
 export function buildAuthorizationUrl(userId: string): string {
   const state = crypto.randomBytes(16).toString('hex');
-  saveState(state, userId);
+  const codeVerifier = generateCodeVerifier();
+  const codeChallenge = generateCodeChallenge(codeVerifier);
+
+  saveState(state, userId, codeVerifier);
 
   const url = new URL('https://airtable.com/oauth2/v1/authorize');
   url.searchParams.set('client_id', env.AIRTABLE_CLIENT_ID);
@@ -38,6 +53,8 @@ export function buildAuthorizationUrl(userId: string): string {
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('scope', env.AIRTABLE_SCOPES);
   url.searchParams.set('state', state);
+  url.searchParams.set('code_challenge', codeChallenge);
+  url.searchParams.set('code_challenge_method', 'S256');
 
   return url.toString();
 }
@@ -57,6 +74,7 @@ export async function exchangeCodeForToken(
       grant_type: 'authorization_code',
       code,
       redirect_uri: env.AIRTABLE_REDIRECT_URI,
+      code_verifier: stateEntry.codeVerifier,
     }),
     {
       headers: {

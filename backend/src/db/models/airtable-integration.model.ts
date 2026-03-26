@@ -2,7 +2,7 @@ import mongoose, { InferSchemaType } from 'mongoose';
 
 const airtableIntegrationSchema = new mongoose.Schema(
   {
-    userId: { type: String, required: true, index: true },
+    userId: { type: String, required: true },
     accessToken: { type: String, required: true },
     refreshToken: { type: String, required: true },
     scope: { type: String, required: true },

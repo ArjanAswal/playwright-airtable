@@ -31,6 +31,20 @@ airtableAuthRouter.get('/me', (req, res) => {
 
 airtableAuthRouter.get('/callback', async (req, res) => {
   try {
+    const oauthError = req.query.error;
+    const oauthErrorDescription = req.query.error_description;
+
+    if (typeof oauthError === 'string') {
+      res.status(400).json({
+        error: oauthError,
+        errorDescription:
+          typeof oauthErrorDescription === 'string'
+            ? oauthErrorDescription
+            : 'OAuth authorization failed.',
+      });
+      return;
+    }
+
     const code = req.query.code;
     const state = req.query.state;
 
