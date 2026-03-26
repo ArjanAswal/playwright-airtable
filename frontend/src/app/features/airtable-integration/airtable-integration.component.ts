@@ -72,16 +72,7 @@ export class AirtableIntegrationComponent {
     private readonly route: ActivatedRoute,
     private readonly snackBar: MatSnackBar,
   ) {
-    this.api.devLogin().subscribe({
-      next: auth => {
-        this.api.setAuthToken(auth.token);
-        this.loadAuthenticatedUser();
-      },
-      error: () => {
-        // In production, clients should bring an IdP token; dev-login may be disabled.
-        this.loadAuthenticatedUser();
-      },
-    });
+    this.loadAuthenticatedUser();
 
     this.route.queryParamMap.subscribe(params => {
       if (params.get('connected') === 'true') {
@@ -95,7 +86,7 @@ export class AirtableIntegrationComponent {
       next: user => this.authenticatedUserId.set(user.userId),
       error: () =>
         this.showMessage(
-          'No authenticated user context found. Provide an IdP JWT token or enable dev login.',
+          'No Airtable session found yet. Click Connect Airtable to authenticate.',
         ),
     });
   }

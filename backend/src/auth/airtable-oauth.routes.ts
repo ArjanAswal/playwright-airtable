@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { issueAuthToken, setAuthCookie } from './auth-context.js';
+import { setAuthCookie } from './auth-context.js';
 import { env } from '../config/env.js';
 import {
   buildAuthorizationUrl,
@@ -8,29 +8,10 @@ import {
 
 export const airtableAuthRouter = Router();
 
-airtableAuthRouter.post('/dev-login', (req, res) => {
-  if (!env.AUTH_ALLOW_DEV_FALLBACK) {
-    res.status(403).json({ error: 'Dev login is disabled.' });
-    return;
-  }
-
-  const bodyUserId =
-    typeof req.body?.userId === 'string' && req.body.userId.trim().length > 0
-      ? req.body.userId.trim()
-      : env.AUTH_DEFAULT_USER_ID;
-
-  setAuthCookie(res, bodyUserId);
-  res.json({ userId: bodyUserId, token: issueAuthToken(bodyUserId) });
-});
-
 airtableAuthRouter.get('/start', (req, res) => {
   const userId = req.auth?.userId;
   if (!userId) {
-    res
-      .status(401)
-      .json({
-        error: 'Unauthenticated request. Provide a valid JWT bearer token.',
-      });
+    res.status(401).json({ error: 'Unauthenticated request.' });
     return;
   }
 
@@ -41,11 +22,7 @@ airtableAuthRouter.get('/start', (req, res) => {
 airtableAuthRouter.get('/me', (req, res) => {
   const userId = req.auth?.userId;
   if (!userId) {
-    res
-      .status(401)
-      .json({
-        error: 'Unauthenticated request. Provide a valid JWT bearer token.',
-      });
+    res.status(401).json({ error: 'Unauthenticated request.' });
     return;
   }
 

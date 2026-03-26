@@ -1,9 +1,8 @@
 import { bootstrapApplication } from '@angular/platform-browser';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { provideRouter, Routes } from '@angular/router';
 import { provideAnimations } from '@angular/platform-browser/animations';
 import { AppComponent } from './app/app.component';
-import { authInterceptor } from './app/core/api/auth.interceptor';
 import { AirtableIntegrationComponent } from './app/features/airtable-integration/airtable-integration.component';
 
 const routes: Routes = [
@@ -12,9 +11,5 @@ const routes: Routes = [
 ];
 
 bootstrapApplication(AppComponent, {
-  providers: [
-    provideRouter(routes),
-    provideHttpClient(withInterceptors([authInterceptor])),
-    provideAnimations(),
-  ],
+  providers: [provideRouter(routes), provideHttpClient(), provideAnimations()],
 }).catch(error => console.error(error));
