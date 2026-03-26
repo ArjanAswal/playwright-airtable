@@ -2,13 +2,9 @@
     <mat-card class="hero">
         <h1>Airtable Integration</h1>
         <p>Connect Airtable with OAuth, discover bases and tables, then trigger manual sync for Tickets and Users.</p>
+        <p class="auth-context">Authenticated user: {{ authenticatedUserId() || 'loading...' }}</p>
 
         <div class="toolbar">
-            <mat-form-field appearance="outline">
-                <mat-label>User ID</mat-label>
-                <input matInput [ngModel]="userId()" (ngModelChange)="userId.set($event)" />
-            </mat-form-field>
-
             <button mat-flat-button color="primary" (click)="connectAirtable()">
                 <mat-icon>link</mat-icon>
                 Connect Airtable

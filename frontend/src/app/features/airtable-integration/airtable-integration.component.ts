@@ -6,7 +6,6 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AgGridAngular } from 'ag-grid-angular';
@@ -28,7 +27,6 @@ import {
     MatCardModule,
     MatFormFieldModule,
     MatIconModule,
-    MatInputModule,
     MatSelectModule,
     MatSnackBarModule,
     AgGridAngular,
@@ -37,7 +35,7 @@ import {
   styleUrl: './airtable-integration.component.scss',
 })
 export class AirtableIntegrationComponent {
-  protected readonly userId = signal('default');
+  protected readonly authenticatedUserId = signal('');
   protected readonly bases = signal<AirtableBase[]>([]);
   protected readonly tables = signal<AirtableTable[]>([]);
   protected readonly selectedBaseId = signal('');
@@ -74,12 +72,12 @@ export class AirtableIntegrationComponent {
     private readonly route: ActivatedRoute,
     private readonly snackBar: MatSnackBar,
   ) {
-    this.route.queryParamMap.subscribe(params => {
-      const userId = params.get('userId');
-      if (userId) {
-        this.userId.set(userId);
-      }
+    this.api.getAuthenticatedUser().subscribe({
+      next: user => this.authenticatedUserId.set(user.userId),
+      error: () => this.showMessage('Using default authenticated context.'),
+    });
 
+    this.route.queryParamMap.subscribe(params => {
       if (params.get('connected') === 'true') {
         this.showMessage('Airtable connected. Load bases to continue.');
       }
@@ -87,11 +85,11 @@ export class AirtableIntegrationComponent {
   }
 
   protected connectAirtable(): void {
-    this.api.startOAuth(this.userId());
+    this.api.startOAuth();
   }
 
   protected loadBases(): void {
-    this.api.syncBases(this.userId()).subscribe({
+    this.api.syncBases().subscribe({
       next: result => {
         this.bases.set(result.bases);
         this.tables.set([]);
@@ -110,7 +108,7 @@ export class AirtableIntegrationComponent {
       return;
     }
 
-    this.api.syncTables(this.userId(), baseId).subscribe({
+    this.api.syncTables(baseId).subscribe({
       next: result => {
         this.tables.set(result.tables);
         this.selectedTable.set('');
@@ -129,7 +127,7 @@ export class AirtableIntegrationComponent {
       return;
     }
 
-    this.api.syncTickets(this.userId(), baseId, tableIdOrName).subscribe({
+    this.api.syncTickets(baseId, tableIdOrName).subscribe({
       next: result => {
         this.pushSummaryRow(`Tickets: ${tableIdOrName}`, result);
         this.showMessage('Tickets sync complete.');
@@ -145,7 +143,7 @@ export class AirtableIntegrationComponent {
       return;
     }
 
-    this.api.syncUsers(this.userId(), baseId).subscribe({
+    this.api.syncUsers(baseId).subscribe({
       next: result => {
         this.pushSummaryRow('Users', result);
         this.showMessage('Users sync complete.');

@@ -1,0 +1,46 @@
+import { NextFunction, Request, Response } from 'express';
+import { env } from '../config/env.js';
+
+const AUTH_COOKIE = 'sredio_user_id';
+
+declare global {
+  namespace Express {
+    interface Request {
+      auth?: {
+        userId: string;
+      };
+    }
+  }
+}
+
+function readCookieUserId(req: Request): string | null {
+  const value = req.cookies?.[AUTH_COOKIE];
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+export function setAuthCookie(res: Response, userId: string): void {
+  res.cookie(AUTH_COOKIE, userId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: env.NODE_ENV === 'production',
+    maxAge: 1000 * 60 * 60 * 24 * 7,
+  });
+}
+
+export function attachAuthContext(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): void {
+  const headerUserId = req.header('x-user-id')?.trim();
+  const cookieUserId = readCookieUserId(req);
+  const userId = headerUserId || cookieUserId || env.AUTH_DEFAULT_USER_ID;
+
+  req.auth = { userId };
+
+  if (headerUserId && headerUserId !== cookieUserId) {
+    setAuthCookie(res, headerUserId);
+  }
+
+  next();
+}

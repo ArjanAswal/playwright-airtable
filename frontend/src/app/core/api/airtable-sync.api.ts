@@ -12,45 +12,64 @@ export type SyncSummary = {
   errors: string[];
 };
 
+export type AuthUser = {
+  userId: string;
+};
+
 @Injectable({ providedIn: 'root' })
 export class AirtableSyncApi {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = environment.apiUrl;
+  private readonly withCredentials = { withCredentials: true };
 
-  startOAuth(userId: string): void {
-    const url = `${this.apiUrl}/auth/airtable/start?userId=${encodeURIComponent(userId)}`;
+  startOAuth(): void {
+    const url = `${this.apiUrl}/auth/airtable/start`;
     window.location.href = url;
   }
 
-  syncBases(userId: string) {
-    return this.http.post<{ count: number; bases: AirtableBase[] }>(
-      `${this.apiUrl}/sync/bases`,
-      { userId },
+  getAuthenticatedUser() {
+    return this.http.get<AuthUser>(
+      `${this.apiUrl}/auth/airtable/me`,
+      this.withCredentials,
     );
   }
 
-  syncTables(userId: string, baseId: string) {
+  syncBases() {
+    return this.http.post<{ count: number; bases: AirtableBase[] }>(
+      `${this.apiUrl}/sync/bases`,
+      {},
+      this.withCredentials,
+    );
+  }
+
+  syncTables(baseId: string) {
     return this.http.post<{ count: number; tables: AirtableTable[] }>(
       `${this.apiUrl}/sync/tables`,
       {
-        userId,
         baseId,
       },
+      this.withCredentials,
     );
   }
 
-  syncTickets(userId: string, baseId: string, tableIdOrName: string) {
-    return this.http.post<SyncSummary>(`${this.apiUrl}/sync/tickets`, {
-      userId,
-      baseId,
-      tableIdOrName,
-    });
+  syncTickets(baseId: string, tableIdOrName: string) {
+    return this.http.post<SyncSummary>(
+      `${this.apiUrl}/sync/tickets`,
+      {
+        baseId,
+        tableIdOrName,
+      },
+      this.withCredentials,
+    );
   }
 
-  syncUsers(userId: string, baseId: string) {
-    return this.http.post<SyncSummary>(`${this.apiUrl}/sync/users`, {
-      userId,
-      baseId,
-    });
+  syncUsers(baseId: string) {
+    return this.http.post<SyncSummary>(
+      `${this.apiUrl}/sync/users`,
+      {
+        baseId,
+      },
+      this.withCredentials,
+    );
   }
 }

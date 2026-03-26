@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { setAuthCookie } from './auth-context.js';
 import { env } from '../config/env.js';
 import {
   buildAuthorizationUrl,
@@ -8,10 +9,24 @@ import {
 export const airtableAuthRouter = Router();
 
 airtableAuthRouter.get('/start', (req, res) => {
-  const userId =
-    typeof req.query.userId === 'string' ? req.query.userId : 'default';
+  const userId = req.auth?.userId;
+  if (!userId) {
+    res.status(401).json({ error: 'Unauthenticated request.' });
+    return;
+  }
+
   const authUrl = buildAuthorizationUrl(userId);
   res.redirect(authUrl);
+});
+
+airtableAuthRouter.get('/me', (req, res) => {
+  const userId = req.auth?.userId;
+  if (!userId) {
+    res.status(401).json({ error: 'Unauthenticated request.' });
+    return;
+  }
+
+  res.json({ userId });
 });
 
 airtableAuthRouter.get('/callback', async (req, res) => {
@@ -27,9 +42,9 @@ airtableAuthRouter.get('/callback', async (req, res) => {
     }
 
     const userId = await exchangeCodeForToken(code, state);
+    setAuthCookie(res, userId);
     const redirectUrl = new URL('/airtable-integration', env.FRONTEND_URL);
     redirectUrl.searchParams.set('connected', 'true');
-    redirectUrl.searchParams.set('userId', userId);
     res.redirect(redirectUrl.toString());
   } catch (error) {
     console.error(error);
