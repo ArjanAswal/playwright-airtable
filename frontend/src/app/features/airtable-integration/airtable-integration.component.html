@@ -63,27 +63,30 @@
         </div>
 
         <div class="automation-panel">
-            <mat-form-field appearance="fill">
-                <mat-label>Airtable Login Email</mat-label>
-                <input matInput [disabled]="isBusy()" [ngModel]="loginEmail()"
-                    (ngModelChange)="loginEmail.set($event)" />
-            </mat-form-field>
+            <div class="automation-login-row">
+                <mat-form-field appearance="fill" class="compact-field">
+                    <mat-label>Airtable Login Email</mat-label>
+                    <input matInput [disabled]="isBusy()" [ngModel]="loginEmail()"
+                        (ngModelChange)="loginEmail.set($event)" />
+                </mat-form-field>
 
-            <mat-form-field appearance="fill">
-                <mat-label>Airtable Login Password</mat-label>
-                <input matInput type="password" [disabled]="isBusy()" [ngModel]="loginPassword()"
-                    (ngModelChange)="loginPassword.set($event)" />
-            </mat-form-field>
+                <mat-form-field appearance="fill" class="compact-field">
+                    <mat-label>Airtable Login Password</mat-label>
+                    <input matInput type="password" [disabled]="isBusy()" [ngModel]="loginPassword()"
+                        (ngModelChange)="loginPassword.set($event)" />
+                </mat-form-field>
 
-            <mat-form-field appearance="fill">
-                <mat-label>MFA Code (only if prompted)</mat-label>
-                <input matInput [disabled]="isBusy()" [ngModel]="mfaCode()" (ngModelChange)="mfaCode.set($event)" />
-            </mat-form-field>
+                <mat-form-field appearance="fill" class="compact-field">
+                    <mat-label>MFA Code (only if prompted)</mat-label>
+                    <input matInput [disabled]="isBusy()" [ngModel]="mfaCode()" (ngModelChange)="mfaCode.set($event)" />
+                </mat-form-field>
 
-            <div class="automation-actions">
                 <button mat-stroked-button [disabled]="isBusy()" (click)="startBrowserLogin()">
                     Start Browser Login
                 </button>
+            </div>
+
+            <div class="automation-actions">
                 <button mat-raised-button color="primary" [disabled]="isBusy() || !browserSessionId()"
                     (click)="submitMfaCode()">
                     Submit MFA
@@ -106,9 +109,9 @@
         </div>
 
         <div class="automation-log">
-            <div class="automation-log-title">Browser Automation Progress</div>
+            <div class="automation-log-title">Automation Updates</div>
             @if (automationLogs().length === 0) {
-            <div class="automation-log-empty">No browser automation events yet.</div>
+            <div class="automation-log-empty">No updates yet.</div>
             } @else {
             <ul>
                 @for (entry of automationLogs(); track entry) {

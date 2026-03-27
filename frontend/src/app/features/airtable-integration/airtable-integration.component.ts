@@ -250,6 +250,8 @@ export class AirtableIntegrationComponent {
   }
 
   protected startBrowserLogin(): void {
+    this.resetAutomationLogs('Start browser login');
+
     const email = this.loginEmail().trim();
     const password = this.loginPassword();
 
@@ -261,7 +263,7 @@ export class AirtableIntegrationComponent {
     this.startingBrowserLogin.set(true);
     this.api.startBrowserLogin(email, password).subscribe({
       next: result => {
-        this.automationLogs.set(result.progress ?? []);
+        this.appendAutomationLogs(result.progress ?? []);
         this.browserSessionId.set(result.sessionId ?? '');
         this.cookieStatus.set('unknown');
 
@@ -293,6 +295,8 @@ export class AirtableIntegrationComponent {
   }
 
   protected submitMfaCode(): void {
+    this.resetAutomationLogs('Submit MFA code');
+
     const sessionId = this.browserSessionId();
     const mfaCode = this.mfaCode().trim();
     if (!sessionId) {
@@ -330,6 +334,8 @@ export class AirtableIntegrationComponent {
   }
 
   protected validateRevisionCookies(): void {
+    this.resetAutomationLogs('Validate revision cookies');
+
     const recordId = this.rowData()?.[0]?.['recordId'];
     const targetRecordId = typeof recordId === 'string' ? recordId : undefined;
 
@@ -358,6 +364,8 @@ export class AirtableIntegrationComponent {
   }
 
   protected syncRevisionHistory(): void {
+    this.resetAutomationLogs('Sync revisions');
+
     const baseId = this.selectedBaseId();
     const tableId = this.selectedEntityId();
     const tableName = this.selectedEntityName();
@@ -367,15 +375,32 @@ export class AirtableIntegrationComponent {
     }
 
     const aliases = tableId === tableName ? [] : [tableName];
+    this.appendAutomationLog(
+      `Running revision sync for base=${baseId}, entity=${tableName} (${tableId}).`,
+    );
+
     this.syncingRevisions.set(true);
     this.api.syncRevisions(baseId, tableId, aliases).subscribe({
       next: result => {
+        this.appendAutomationLog(
+          `Revision sync finished: records=${result.recordsProcessed}, fetched=${result.fetched}, inserted=${result.inserted}, updated=${result.updated}, skipped=${result.skipped}.`,
+        );
+        if (Array.isArray(result.errors) && result.errors.length > 0) {
+          this.appendAutomationLog(
+            `Revision sync errors: ${result.errors.slice(0, 3).join(' | ')}`,
+          );
+        }
+
         this.showMessage(
           `Revision sync complete. Records ${result.recordsProcessed}, fetched ${result.fetched}, inserted ${result.inserted}, updated ${result.updated}.`,
         );
       },
-      error: () =>
-        this.showMessage('Revision sync failed. Validate cookies and retry.'),
+      error: () => {
+        this.appendAutomationLog(
+          'Revision sync failed. Validate cookies and retry.',
+        );
+        this.showMessage('Revision sync failed. Validate cookies and retry.');
+      },
       complete: () => this.syncingRevisions.set(false),
     });
   }
@@ -666,6 +691,11 @@ export class AirtableIntegrationComponent {
     this.automationLogs.update(logs =>
       [...logs, `${now} ${message}`].slice(-40),
     );
+  }
+
+  private resetAutomationLogs(action: string): void {
+    this.automationLogs.set([]);
+    this.appendAutomationLog(`Started action: ${action}`);
   }
 
   private appendAutomationLogs(messages: string[]): void {
