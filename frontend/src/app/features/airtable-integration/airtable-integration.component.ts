@@ -126,13 +126,17 @@ export class AirtableIntegrationComponent {
       if (params.get('connected') === 'true') {
         this.isConnected.set(true);
         this.showMessage('Airtable connected. Load bases to continue.');
+        this.loadBases();
       }
     });
   }
 
   private refreshConnectionStatus(): void {
     this.api.getAuthenticatedUser().subscribe({
-      next: () => this.isConnected.set(true),
+      next: () => {
+        this.isConnected.set(true);
+        this.loadBases();
+      },
       error: () => this.isConnected.set(false),
     });
   }
@@ -228,6 +232,17 @@ export class AirtableIntegrationComponent {
 
   protected closeRowDetails(): void {
     this.rowDetailsOpen.set(false);
+  }
+
+  protected getRowDetailEntries(): Array<{ key: string; lines: string[] }> {
+    const row = this.selectedRowData();
+    if (!row) {
+      return [];
+    }
+
+    return Object.entries(row)
+      .filter(([key]) => key.toLowerCase() !== 'attachment summary')
+      .map(([key, value]) => ({ key, lines: this.toDetailLines(value) }));
   }
 
   protected connectAirtable(): void {
@@ -379,7 +394,18 @@ export class AirtableIntegrationComponent {
         this.selectedRowData.set(null);
         this.selectedRowRevisions.set([]);
         this.updateGridData([], this.gridColumnDefs());
-        this.showMessage(`Loaded ${result.count} bases.`);
+
+        const firstBase = result.bases[0];
+        if (firstBase) {
+          this.selectedBaseId.set(firstBase.id);
+          this.loadTables();
+        }
+
+        this.showMessage(
+          firstBase
+            ? `Loaded ${result.count} bases. Selected ${firstBase.name}.`
+            : 'No bases available for this Airtable account.',
+        );
       },
       error: () => this.showMessage('Failed to load bases.'),
       complete: () => this.loadingBases.set(false),
@@ -397,9 +423,20 @@ export class AirtableIntegrationComponent {
     this.api.syncTables(baseId).subscribe({
       next: result => {
         this.tables.set(result.tables);
-        this.selectedEntityId.set('');
-        this.selectedEntityName.set('');
-        this.showMessage(`Loaded ${result.count} collections.`);
+        const firstEntity = result.tables[0];
+        if (firstEntity) {
+          this.onEntityChanged(firstEntity.id);
+        } else {
+          this.selectedEntityId.set('');
+          this.selectedEntityName.set('');
+          this.updateGridData([], this.gridColumnDefs());
+        }
+
+        this.showMessage(
+          firstEntity
+            ? `Loaded ${result.count} collections. Selected ${firstEntity.name}.`
+            : 'No entities found in selected base.',
+        );
       },
       error: () => this.showMessage('Failed to load tables.'),
       complete: () => this.loadingTables.set(false),
@@ -427,6 +464,12 @@ export class AirtableIntegrationComponent {
         this.showMessage(
           `Sync complete. Fetched ${result.fetched}, inserted ${result.inserted}, updated ${result.updated}.`,
         );
+
+        if (Array.isArray(result.rows) && Array.isArray(result.fields)) {
+          this.applyCollectionData(result.fields, result.rows, result.count);
+          return;
+        }
+
         this.loadEntityData();
       },
       error: () => this.showMessage('Entity sync failed.'),
@@ -448,16 +491,7 @@ export class AirtableIntegrationComponent {
     this.loadingEntityData.set(true);
     this.api.getCollectionData(baseId, tableId, aliases).subscribe({
       next: result => {
-        const columns: ColDef[] = result.fields.map(field => ({
-          field,
-          headerName: this.toTitleCase(field),
-          pinned: field === 'recordId' ? ('left' as const) : undefined,
-          valueFormatter: params => this.formatCellValue(params),
-        }));
-
-        this.gridColumnDefs.set(columns);
-        this.showMessage(`Loaded ${result.count} rows.`);
-        this.updateGridData(result.rows, columns);
+        this.applyCollectionData(result.fields, result.rows, result.count);
       },
       error: () => this.showMessage('Failed to load collection data.'),
       complete: () => this.loadingEntityData.set(false),
@@ -485,6 +519,10 @@ export class AirtableIntegrationComponent {
     this.selectedRowData.set(null);
     this.selectedRowRevisions.set([]);
     this.updateGridData([], this.gridColumnDefs());
+
+    if (entityId && table?.name) {
+      this.loadEntityData();
+    }
   }
 
   private updateGridData(
@@ -501,6 +539,25 @@ export class AirtableIntegrationComponent {
     this.gridApi.setGridOption('columnDefs', columns);
     this.gridApi.setGridOption('rowData', rows);
     this.gridApi.onFilterChanged();
+  }
+
+  private applyCollectionData(
+    fields: string[],
+    rows: Array<Record<string, unknown>>,
+    count?: number,
+  ): void {
+    const columns: ColDef[] = fields.map(field => ({
+      field,
+      headerName: this.toTitleCase(field),
+      pinned: field === 'recordId' ? ('left' as const) : undefined,
+      valueFormatter: params => this.formatCellValue(params),
+    }));
+
+    this.gridColumnDefs.set(columns);
+    this.updateGridData(rows, columns);
+    this.showMessage(
+      `Loaded ${typeof count === 'number' ? count : rows.length} rows.`,
+    );
   }
 
   private toTitleCase(value: string): string {
@@ -534,6 +591,70 @@ export class AirtableIntegrationComponent {
     } catch {
       return value;
     }
+  }
+
+  private toDetailLines(value: unknown): string[] {
+    if (value === null || value === undefined || value === '') {
+      return [''];
+    }
+
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+          return this.toDetailLines(JSON.parse(trimmed));
+        } catch {
+          return [value];
+        }
+      }
+
+      return [value];
+    }
+
+    if (Array.isArray(value)) {
+      if (!value.length) {
+        return ['[]'];
+      }
+
+      return value.flatMap((item, index) => {
+        const rendered = this.toDetailLines(item);
+        return rendered.map(line => `[${index}] ${line}`);
+      });
+    }
+
+    if (typeof value === 'object') {
+      const entries = Object.entries(value as Record<string, unknown>);
+      if (!entries.length) {
+        return ['{}'];
+      }
+
+      return entries.map(
+        ([key, fieldValue]) =>
+          `${key}: ${this.toInlineDetailValue(fieldValue)}`,
+      );
+    }
+
+    return [String(value)];
+  }
+
+  private toInlineDetailValue(value: unknown): string {
+    if (value === null || value === undefined) {
+      return '';
+    }
+
+    if (Array.isArray(value)) {
+      return value.map(item => this.toInlineDetailValue(item)).join(', ');
+    }
+
+    if (typeof value === 'object') {
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return '[object]';
+      }
+    }
+
+    return String(value);
   }
 
   private showMessage(message: string): void {

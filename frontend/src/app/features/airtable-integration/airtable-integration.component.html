@@ -59,10 +59,6 @@
                     (click)="syncSelectedEntity()">
                     Sync
                 </button>
-                <button mat-raised-button color="accent" [disabled]="!canSyncEntity() || isBusy()"
-                    (click)="loadEntityData()">
-                    Load
-                </button>
             </div>
         </div>
 
@@ -139,10 +135,14 @@
                         <h3>Complete Row Data</h3>
                         @if (selectedRowData(); as row) {
                         <div class="row-kv-list">
-                            @for (entry of row | keyvalue; track entry.key) {
+                            @for (entry of getRowDetailEntries(); track entry.key) {
                             <div class="row-kv-item">
                                 <div class="row-kv-key">{{ entry.key }}</div>
-                                <div class="row-kv-value">{{ entry.value }}</div>
+                                <div class="row-kv-value">
+                                    @for (line of entry.lines; track line) {
+                                    <div>{{ line }}</div>
+                                    }
+                                </div>
                             </div>
                             }
                         </div>

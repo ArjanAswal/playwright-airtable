@@ -18,6 +18,8 @@ export type CollectionDataResponse = {
   rows: Array<Record<string, unknown>>;
 };
 
+export type SyncWithRowsResponse = SyncSummary & CollectionDataResponse;
+
 export type AuthUser = {
   userId: string;
 };
@@ -126,7 +128,7 @@ export class AirtableSyncApi {
   }
 
   syncTickets(baseId: string, tableIdOrName: string) {
-    return this.http.post<SyncSummary>(
+    return this.http.post<SyncWithRowsResponse>(
       `${this.apiUrl}/sync/tickets`,
       {
         baseId,
@@ -137,7 +139,7 @@ export class AirtableSyncApi {
   }
 
   syncUsers(baseId: string) {
-    return this.http.post<SyncSummary>(
+    return this.http.post<SyncWithRowsResponse>(
       `${this.apiUrl}/sync/users`,
       {
         baseId,
