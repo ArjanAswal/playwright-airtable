@@ -1,6 +1,15 @@
 import { airtableClient } from '../airtable/airtable.client.js';
-import { SyncSummary } from '../airtable/types.js';
+import {
+  AirtableActivityEntry,
+  RevisionChange,
+  RevisionSyncSummary,
+  SyncSummary,
+} from '../airtable/types.js';
+import { env } from '../config/env.js';
 import { AirtablePageModel } from '../db/models/airtable-page.model.js';
+import { AirtableRevisionModel } from '../db/models/airtable-revision.model.js';
+import { markRevisionCookiesInvalid } from '../auth/revision-cookie.store.js';
+import { load } from 'cheerio';
 
 function normalizeValue(value: unknown): unknown {
   if (value === null || value === undefined) {
@@ -32,6 +41,110 @@ function normalizeFields(
 
 function emptySummary(): SyncSummary {
   return { fetched: 0, inserted: 0, updated: 0, skipped: 0, errors: [] };
+}
+
+function emptyRevisionSummary(): RevisionSyncSummary {
+  return {
+    fetched: 0,
+    inserted: 0,
+    updated: 0,
+    skipped: 0,
+    errors: [],
+    recordsProcessed: 0,
+  };
+}
+
+function parseFieldChangeFromHtml(
+  html: string,
+  fieldName: 'Assignee' | 'Status',
+): { oldValue: string; newValue: string } | null {
+  const $ = load(html);
+  const label = $('div')
+    .filter((_, el) => $(el).text().trim() === fieldName)
+    .first();
+
+  if (!label.length) {
+    return null;
+  }
+
+  const container = label.nextAll('div').first();
+  if (!container.length) {
+    return null;
+  }
+
+  const oldValue = container
+    .find('span[style*="line-through"] div.truncate-pre')
+    .first()
+    .text()
+    .trim();
+  const newValue = container
+    .find('span:not([style*="line-through"]) div.truncate-pre')
+    .first()
+    .text()
+    .trim();
+
+  if (!oldValue && !newValue) {
+    return null;
+  }
+
+  return { oldValue, newValue };
+}
+
+function extractRelevantChanges(
+  issueId: string,
+  activity: AirtableActivityEntry,
+): RevisionChange[] {
+  const activityId =
+    (typeof activity.activityId === 'string' && activity.activityId) ||
+    (typeof activity.id === 'string' && activity.id);
+  const createdTime =
+    typeof activity.createdTime === 'string' ? activity.createdTime : undefined;
+  const authoredBy =
+    typeof activity.originatingUserId === 'string'
+      ? activity.originatingUserId
+      : '';
+  const diffRowHtml =
+    typeof activity.diffRowHtml === 'string' ? activity.diffRowHtml : '';
+
+  if (!activityId || !createdTime || !diffRowHtml) {
+    return [];
+  }
+
+  const createdDate = new Date(createdTime);
+  if (Number.isNaN(createdDate.getTime())) {
+    return [];
+  }
+
+  const revisions: RevisionChange[] = [];
+  const assigneeChange = parseFieldChangeFromHtml(diffRowHtml, 'Assignee');
+  if (assigneeChange) {
+    revisions.push({
+      uuid: activityId,
+      issueId,
+      columnType: 'Assignee',
+      oldValue: assigneeChange.oldValue,
+      newValue: assigneeChange.newValue,
+      createdDate,
+      authoredBy,
+      rawActivity: activity,
+    });
+  }
+
+  const statusChange = parseFieldChangeFromHtml(diffRowHtml, 'Status');
+  if (statusChange) {
+    revisions.push({
+      uuid: activityId,
+      issueId,
+      columnType: 'Status',
+      oldValue: statusChange.oldValue,
+      newValue: statusChange.newValue,
+      createdDate,
+      authoredBy,
+      rawActivity: activity,
+    });
+  }
+
+  return revisions;
 }
 
 export async function syncBases(userId: string) {
@@ -138,4 +251,104 @@ export async function getSyncedCollectionData(
     fields: ['recordId', 'createdTime', 'syncedAt', ...dynamicFields],
     rows,
   };
+}
+
+export async function validateRevisionCookies(
+  userId: string,
+  recordId: string,
+): Promise<{ valid: boolean; message: string }> {
+  try {
+    await airtableClient.fetchRowActivities(userId, recordId);
+    return { valid: true, message: 'Revision cookies are valid.' };
+  } catch (error) {
+    await markRevisionCookiesInvalid(userId);
+    return {
+      valid: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : 'Unable to validate revision cookies.',
+    };
+  }
+}
+
+export async function syncRevisionHistory(
+  userId: string,
+  baseId: string,
+  tableIdOrName: string,
+  tableAliases: string[] = [],
+): Promise<RevisionSyncSummary> {
+  const summary = emptyRevisionSummary();
+
+  const tableKeys = Array.from(
+    new Set([tableIdOrName, ...tableAliases].filter(Boolean)),
+  );
+
+  const pages = await AirtablePageModel.find({
+    userId,
+    baseId,
+    tableIdOrName: { $in: tableKeys },
+    endpointType: 'tickets',
+  })
+    .select('airtableRecordId tableIdOrName')
+    .limit(env.REVISION_SYNC_MAX_RECORDS)
+    .lean<{ airtableRecordId: string; tableIdOrName: string }[]>();
+
+  summary.recordsProcessed = pages.length;
+
+  for (const page of pages) {
+    try {
+      const activities = await airtableClient.fetchRowActivities(
+        userId,
+        page.airtableRecordId,
+      );
+
+      const relevantChanges = activities.flatMap(activity =>
+        extractRelevantChanges(page.airtableRecordId, activity),
+      );
+      summary.fetched += relevantChanges.length;
+
+      for (const change of relevantChanges) {
+        const result = await AirtableRevisionModel.updateOne(
+          {
+            userId,
+            baseId,
+            tableIdOrName: page.tableIdOrName,
+            issueId: change.issueId,
+            uuid: change.uuid,
+            columnType: change.columnType,
+          },
+          {
+            $set: {
+              oldValue: change.oldValue,
+              newValue: change.newValue,
+              createdDate: change.createdDate,
+              authoredBy: change.authoredBy,
+              rawActivity: change.rawActivity,
+              syncedAt: new Date(),
+            },
+          },
+          { upsert: true },
+        );
+
+        if (result.upsertedCount > 0) {
+          summary.inserted += 1;
+        } else if (result.modifiedCount > 0) {
+          summary.updated += 1;
+        } else {
+          summary.skipped += 1;
+        }
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Unknown revision sync error';
+      summary.errors.push(`record=${page.airtableRecordId}: ${message}`);
+
+      if (message.toLowerCase().includes('cookie')) {
+        await markRevisionCookiesInvalid(userId);
+      }
+    }
+  }
+
+  return summary;
 }

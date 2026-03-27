@@ -1,10 +1,16 @@
 import Airtable from 'airtable';
+import axios from 'axios';
+import crypto from 'node:crypto';
 import { ensureFreshAccessToken } from '../auth/airtable-oauth.service.js';
+import { getRevisionCookieHeader } from '../auth/revision-cookie.store.js';
+import { env } from '../config/env.js';
 import { fetchAllPages } from './pagination.js';
 import {
+  AirtableActivityEntry,
   AirtableBase,
   AirtableListResponse,
   AirtableRecord,
+  AirtableRowActivityResponse,
   AirtableTable,
 } from './types.js';
 
@@ -14,6 +20,11 @@ function sleep(ms: number): Promise<void> {
 
 export class AirtableClient {
   constructor() {}
+
+  private readonly scrapeClient = axios.create({
+    baseURL: 'https://airtable.com',
+    timeout: 20000,
+  });
 
   private async runGetAction<T>(
     userId: string,
@@ -96,6 +107,57 @@ export class AirtableClient {
     );
 
     return items;
+  }
+
+  async fetchRowActivities(
+    userId: string,
+    recordId: string,
+  ): Promise<AirtableActivityEntry[]> {
+    const cookieHeader = await getRevisionCookieHeader(userId);
+    if (!cookieHeader) {
+      throw new Error(
+        'Missing Airtable revision cookies. Complete browser login and MFA first.',
+      );
+    }
+
+    const response = await this.requestWithRetry(() =>
+      this.scrapeClient.get<AirtableRowActivityResponse>(
+        `/v0.3/row/${encodeURIComponent(recordId)}/readRowActivitiesAndComments`,
+        {
+          params: {
+            stringifiedObjectParams: JSON.stringify({
+              limit: 100,
+              offsetV2: null,
+              shouldReturnDeserializedActivityItems: true,
+              shouldIncludeRowActivityOrCommentUserObjById: true,
+            }),
+            requestId: `req${crypto.randomBytes(8).toString('hex')}`,
+            secretSocketId:
+              env.AIRTABLE_SECRET_SOCKET_ID ?? 'missing-socket-id',
+          },
+          headers: {
+            Cookie: cookieHeader,
+          },
+          validateStatus: status => status >= 200 && status < 500,
+        },
+      ),
+    );
+
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Stored Airtable cookies are invalid or expired.');
+    }
+
+    if (response.status >= 400) {
+      throw new Error(
+        `Failed to fetch row activities for record ${recordId}. Status: ${response.status}`,
+      );
+    }
+
+    const infoById = response.data?.data?.rowActivityInfoById ?? {};
+    return Object.entries(infoById).map(([activityId, activity]) => ({
+      ...activity,
+      activityId,
+    }));
   }
 }
 

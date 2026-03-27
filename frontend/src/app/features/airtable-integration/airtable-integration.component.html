@@ -66,9 +66,47 @@
             </div>
         </div>
 
+        <div class="automation-panel">
+            <mat-form-field appearance="fill">
+                <mat-label>Airtable Login Email</mat-label>
+                <input matInput [disabled]="isBusy()" [ngModel]="loginEmail()"
+                    (ngModelChange)="loginEmail.set($event)" />
+            </mat-form-field>
+
+            <mat-form-field appearance="fill">
+                <mat-label>Airtable Login Password</mat-label>
+                <input matInput type="password" [disabled]="isBusy()" [ngModel]="loginPassword()"
+                    (ngModelChange)="loginPassword.set($event)" />
+            </mat-form-field>
+
+            <mat-form-field appearance="fill">
+                <mat-label>MFA Code</mat-label>
+                <input matInput [disabled]="isBusy()" [ngModel]="mfaCode()" (ngModelChange)="mfaCode.set($event)" />
+            </mat-form-field>
+
+            <div class="automation-actions">
+                <button mat-stroked-button [disabled]="isBusy()" (click)="startBrowserLogin()">
+                    Start Browser Login
+                </button>
+                <button mat-raised-button color="primary" [disabled]="isBusy() || !browserSessionId()"
+                    (click)="submitMfaCode()">
+                    Submit MFA
+                </button>
+                <button mat-stroked-button [disabled]="isBusy()" (click)="validateRevisionCookies()">
+                    Validate Cookies
+                </button>
+                <button mat-raised-button color="accent" [disabled]="isBusy() || !canSyncEntity()"
+                    (click)="syncRevisionHistory()">
+                    Sync Revisions
+                </button>
+            </div>
+        </div>
+
         <div class="grid-meta">
             <span>Rows: {{ displayedRowCount() }}</span>
             <span>{{ isConnected() ? 'Connected' : 'Disconnected' }}</span>
+            <span>Cookies: {{ cookieStatus() }}</span>
+            <span>{{ cookieMessage() }}</span>
         </div>
 
         <ag-grid-angular class="ag-theme-quartz data-grid" [columnDefs]="gridColumnDefs()"

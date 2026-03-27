@@ -15,6 +15,13 @@ const envSchema = z.object({
   AIRTABLE_REDIRECT_URI: z.string().url(),
   AIRTABLE_SCOPES: z.string().default('data.records:read schema.bases:read'),
   AIRTABLE_TOKEN_ENCRYPTION_KEY: z.string().min(32),
+  AIRTABLE_SECRET_SOCKET_ID: z.string().optional(),
+  AIRTABLE_BROWSER_HEADLESS: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform(value => value === 'true'),
+  AIRTABLE_BROWSER_TIMEOUT_MS: z.coerce.number().default(60000),
+  REVISION_SYNC_MAX_RECORDS: z.coerce.number().default(500),
 });
 
 const parsed = envSchema.safeParse(process.env);

@@ -51,10 +51,22 @@ export class AirtableIntegrationComponent {
   protected readonly selectedEntityId = signal('');
   protected readonly selectedEntityName = signal('');
   protected readonly searchKeyword = signal('');
+  protected readonly loginEmail = signal('');
+  protected readonly loginPassword = signal('');
+  protected readonly mfaCode = signal('');
+  protected readonly browserSessionId = signal('');
+  protected readonly cookieStatus = signal<'unknown' | 'valid' | 'invalid'>(
+    'unknown',
+  );
+  protected readonly cookieMessage = signal('Cookies not validated yet.');
   protected readonly loadingBases = signal(false);
   protected readonly loadingTables = signal(false);
   protected readonly syncingEntity = signal(false);
   protected readonly loadingEntityData = signal(false);
+  protected readonly startingBrowserLogin = signal(false);
+  protected readonly submittingMfa = signal(false);
+  protected readonly validatingCookies = signal(false);
+  protected readonly syncingRevisions = signal(false);
   protected readonly rowData = signal<Array<Record<string, unknown>>>([]);
   protected readonly displayedRowCount = signal(0);
   protected readonly gridColumnDefs = signal<ColDef[]>([
@@ -72,7 +84,11 @@ export class AirtableIntegrationComponent {
       this.loadingBases() ||
       this.loadingTables() ||
       this.syncingEntity() ||
-      this.loadingEntityData(),
+      this.loadingEntityData() ||
+      this.startingBrowserLogin() ||
+      this.submittingMfa() ||
+      this.validatingCookies() ||
+      this.syncingRevisions(),
   );
 
   protected readonly defaultColDef: ColDef = {
@@ -118,6 +134,10 @@ export class AirtableIntegrationComponent {
         this.selectedEntityId.set('');
         this.selectedEntityName.set('');
         this.searchKeyword.set('');
+        this.browserSessionId.set('');
+        this.mfaCode.set('');
+        this.cookieStatus.set('unknown');
+        this.cookieMessage.set('Cookies not validated yet.');
         this.updateGridData([], this.gridColumnDefs());
         this.showMessage('Disconnected from Airtable session.');
       },
@@ -141,6 +161,104 @@ export class AirtableIntegrationComponent {
 
   protected connectAirtable(): void {
     this.api.startOAuth();
+  }
+
+  protected startBrowserLogin(): void {
+    const email = this.loginEmail().trim();
+    const password = this.loginPassword();
+
+    if (!email || !password) {
+      this.showMessage('Email and password are required for browser login.');
+      return;
+    }
+
+    this.startingBrowserLogin.set(true);
+    this.api.startBrowserLogin(email, password).subscribe({
+      next: result => {
+        this.browserSessionId.set(result.sessionId);
+        this.cookieStatus.set('unknown');
+        this.cookieMessage.set('MFA required. Enter code to capture cookies.');
+        this.showMessage('Browser login initialized. Submit MFA code next.');
+      },
+      error: () =>
+        this.showMessage('Unable to start browser login. Check credentials.'),
+      complete: () => this.startingBrowserLogin.set(false),
+    });
+  }
+
+  protected submitMfaCode(): void {
+    const sessionId = this.browserSessionId();
+    const mfaCode = this.mfaCode().trim();
+    if (!sessionId) {
+      this.showMessage('Start browser login before submitting MFA.');
+      return;
+    }
+    if (!mfaCode) {
+      this.showMessage('Enter MFA code.');
+      return;
+    }
+
+    this.submittingMfa.set(true);
+    this.api.submitBrowserMfa(sessionId, mfaCode).subscribe({
+      next: result => {
+        this.cookieStatus.set('unknown');
+        this.cookieMessage.set(
+          `Captured ${result.cookieCount} cookies. Validate before revision sync.`,
+        );
+        this.showMessage('MFA accepted and cookies captured.');
+      },
+      error: () =>
+        this.showMessage('MFA submission failed. Start browser login again.'),
+      complete: () => this.submittingMfa.set(false),
+    });
+  }
+
+  protected validateRevisionCookies(): void {
+    const recordId = this.rowData()?.[0]?.['recordId'];
+    if (typeof recordId !== 'string' || !recordId) {
+      this.showMessage(
+        'Load collection rows first so validation can target a task.',
+      );
+      return;
+    }
+
+    this.validatingCookies.set(true);
+    this.api.validateRevisionCookies(recordId).subscribe({
+      next: result => {
+        this.cookieStatus.set(result.valid ? 'valid' : 'invalid');
+        this.cookieMessage.set(result.message);
+        this.showMessage(result.message);
+      },
+      error: () => {
+        this.cookieStatus.set('invalid');
+        this.cookieMessage.set('Cookie validation request failed.');
+        this.showMessage('Cookie validation request failed.');
+      },
+      complete: () => this.validatingCookies.set(false),
+    });
+  }
+
+  protected syncRevisionHistory(): void {
+    const baseId = this.selectedBaseId();
+    const tableId = this.selectedEntityId();
+    const tableName = this.selectedEntityName();
+    if (!baseId || !tableId || !tableName) {
+      this.showMessage('Select a base and entity before syncing revisions.');
+      return;
+    }
+
+    const aliases = tableId === tableName ? [] : [tableName];
+    this.syncingRevisions.set(true);
+    this.api.syncRevisions(baseId, tableId, aliases).subscribe({
+      next: result => {
+        this.showMessage(
+          `Revision sync complete. Records ${result.recordsProcessed}, fetched ${result.fetched}, inserted ${result.inserted}, updated ${result.updated}.`,
+        );
+      },
+      error: () =>
+        this.showMessage('Revision sync failed. Validate cookies and retry.'),
+      complete: () => this.syncingRevisions.set(false),
+    });
   }
 
   protected loadBases(): void {

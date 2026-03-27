@@ -1,12 +1,77 @@
 import { Router } from 'express';
+import crypto from 'node:crypto';
 import { clearAuthCookie, setAuthCookie } from './auth-context.js';
 import { env } from '../config/env.js';
 import {
   buildAuthorizationUrl,
   exchangeCodeForToken,
 } from './airtable-oauth.service.js';
+import {
+  startBrowserLogin,
+  submitMfaCodeAndCaptureCookies,
+} from './airtable-browser-automation.service.js';
+import { saveBrowserLoginCredentials } from './revision-cookie.store.js';
 
 export const airtableAuthRouter = Router();
+
+airtableAuthRouter.post('/browser/start', async (req, res) => {
+  try {
+    const userId = req.auth?.userId ?? crypto.randomUUID();
+    setAuthCookie(res, userId);
+
+    const email =
+      typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+
+    await saveBrowserLoginCredentials(userId, email, password);
+    const result = await startBrowserLogin(userId, email, password);
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Failed to start browser login session.',
+    });
+  }
+});
+
+airtableAuthRouter.post('/browser/mfa', async (req, res) => {
+  try {
+    const userId = req.auth?.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthenticated request.' });
+      return;
+    }
+
+    const sessionId =
+      typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
+    const mfaCode =
+      typeof req.body?.mfaCode === 'string' ? req.body.mfaCode : '';
+    if (!sessionId || !mfaCode) {
+      res.status(400).json({ error: 'sessionId and mfaCode are required.' });
+      return;
+    }
+
+    const result = await submitMfaCodeAndCaptureCookies(
+      userId,
+      sessionId,
+      mfaCode,
+    );
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    res.status(400).json({
+      error:
+        error instanceof Error ? error.message : 'Failed to submit MFA code.',
+    });
+  }
+});
 
 airtableAuthRouter.post('/disconnect', (_req, res) => {
   clearAuthCookie(res);

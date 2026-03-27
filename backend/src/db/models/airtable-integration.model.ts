@@ -10,6 +10,12 @@ const airtableIntegrationSchema = new mongoose.Schema(
     expiresAt: { type: Date, required: true },
     airtableUserId: { type: String },
     rawTokenResponse: { type: mongoose.Schema.Types.Mixed, required: true },
+    browserLoginEmail: { type: String },
+    browserLoginPassword: { type: String },
+    revisionCookieHeader: { type: String },
+    revisionCookieValidatedAt: { type: Date },
+    revisionCookieIsValid: { type: Boolean, default: false },
+    lastMfaVerifiedAt: { type: Date },
   },
   { timestamps: true, collection: 'airtable_integrations' },
 );

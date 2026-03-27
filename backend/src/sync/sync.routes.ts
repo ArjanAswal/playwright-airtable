@@ -2,9 +2,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   getSyncedCollectionData,
+  syncRevisionHistory,
   syncBases,
   syncTableRecords,
   syncTables,
+  validateRevisionCookies,
 } from './sync.service.js';
 
 export const syncRouter = Router();
@@ -13,6 +15,9 @@ const baseSchema = z.object({ baseId: z.string().min(1) });
 const tableSchema = baseSchema.extend({ tableIdOrName: z.string().min(1) });
 const collectionDataSchema = tableSchema.extend({
   tableAliases: z.array(z.string().min(1)).optional(),
+});
+const revisionCookieValidationSchema = z.object({
+  recordId: z.string().min(1),
 });
 
 syncRouter.post('/bases', async (req, res) => {
@@ -103,6 +108,49 @@ syncRouter.post('/collection-data', async (req, res) => {
       req.body ?? {},
     );
     const result = await getSyncedCollectionData(
+      userId,
+      baseId,
+      tableIdOrName,
+      tableAliases,
+    );
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : 'Invalid request',
+    });
+  }
+});
+
+syncRouter.post('/revision-cookies/validate', async (req, res) => {
+  try {
+    const userId = req.auth?.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthenticated request.' });
+      return;
+    }
+
+    const { recordId } = revisionCookieValidationSchema.parse(req.body ?? {});
+    const result = await validateRevisionCookies(userId, recordId);
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : 'Invalid request',
+    });
+  }
+});
+
+syncRouter.post('/revisions', async (req, res) => {
+  try {
+    const userId = req.auth?.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthenticated request.' });
+      return;
+    }
+
+    const { baseId, tableIdOrName, tableAliases } = collectionDataSchema.parse(
+      req.body ?? {},
+    );
+    const result = await syncRevisionHistory(
       userId,
       baseId,
       tableIdOrName,

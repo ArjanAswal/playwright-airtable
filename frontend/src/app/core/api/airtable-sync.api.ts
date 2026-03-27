@@ -22,6 +22,21 @@ export type AuthUser = {
   userId: string;
 };
 
+export type BrowserLoginStartResponse = {
+  sessionId: string;
+  requiresMfa: true;
+};
+
+export type BrowserMfaSubmitResponse = {
+  ok: true;
+  cookieCount: number;
+};
+
+export type CookieValidationResponse = {
+  valid: boolean;
+  message: string;
+};
+
 @Injectable({ providedIn: 'root' })
 export class AirtableSyncApi {
   private readonly http = inject(HttpClient);
@@ -44,6 +59,28 @@ export class AirtableSyncApi {
     return this.http.post<{ ok: true }>(
       `${this.apiUrl}/auth/airtable/disconnect`,
       {},
+      this.withCredentials,
+    );
+  }
+
+  startBrowserLogin(email: string, password: string) {
+    return this.http.post<BrowserLoginStartResponse>(
+      `${this.apiUrl}/auth/airtable/browser/start`,
+      {
+        email,
+        password,
+      },
+      this.withCredentials,
+    );
+  }
+
+  submitBrowserMfa(sessionId: string, mfaCode: string) {
+    return this.http.post<BrowserMfaSubmitResponse>(
+      `${this.apiUrl}/auth/airtable/browser/mfa`,
+      {
+        sessionId,
+        mfaCode,
+      },
       this.withCredentials,
     );
   }
@@ -94,6 +131,32 @@ export class AirtableSyncApi {
   ) {
     return this.http.post<CollectionDataResponse>(
       `${this.apiUrl}/sync/collection-data`,
+      {
+        baseId,
+        tableIdOrName,
+        tableAliases,
+      },
+      this.withCredentials,
+    );
+  }
+
+  validateRevisionCookies(recordId: string) {
+    return this.http.post<CookieValidationResponse>(
+      `${this.apiUrl}/sync/revision-cookies/validate`,
+      {
+        recordId,
+      },
+      this.withCredentials,
+    );
+  }
+
+  syncRevisions(
+    baseId: string,
+    tableIdOrName: string,
+    tableAliases: string[] = [],
+  ) {
+    return this.http.post<SyncSummary & { recordsProcessed: number }>(
+      `${this.apiUrl}/sync/revisions`,
       {
         baseId,
         tableIdOrName,
