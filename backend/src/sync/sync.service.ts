@@ -328,62 +328,174 @@ export async function syncRevisionHistory(
   summary.recordsProcessed = pages.length;
 
   for (const page of pages) {
-    try {
-      const activities = await airtableClient.fetchRowActivities(
-        userId,
-        page.airtableRecordId,
+    const recordSummary = await syncRevisionHistoryForRecord(
+      userId,
+      baseId,
+      page.tableIdOrName,
+      page.airtableRecordId,
+    );
+
+    summary.fetched += recordSummary.fetched;
+    summary.inserted += recordSummary.inserted;
+    summary.updated += recordSummary.updated;
+    summary.skipped += recordSummary.skipped;
+    summary.errors.push(
+      ...recordSummary.errors.map(
+        message => `record=${page.airtableRecordId}: ${message}`,
+      ),
+    );
+  }
+
+  return summary;
+}
+
+async function syncRevisionHistoryForRecord(
+  userId: string,
+  baseId: string,
+  tableIdOrName: string,
+  recordId: string,
+): Promise<SyncSummary> {
+  const summary = emptySummary();
+
+  try {
+    const activities = await airtableClient.fetchRowActivities(
+      userId,
+      recordId,
+      {
+        baseId,
+        tableIdOrName,
+      },
+    );
+
+    const relevantChanges = activities.flatMap(activity =>
+      extractRelevantChanges(recordId, activity),
+    );
+    summary.fetched = relevantChanges.length;
+
+    for (const change of relevantChanges) {
+      const result = await AirtableRevisionModel.updateOne(
         {
+          userId,
           baseId,
-          tableIdOrName: page.tableIdOrName,
+          tableIdOrName,
+          issueId: change.issueId,
+          uuid: change.uuid,
+          columnType: change.columnType,
         },
+        {
+          $set: {
+            oldValue: change.oldValue,
+            newValue: change.newValue,
+            createdDate: change.createdDate,
+            authoredBy: change.authoredBy,
+            rawActivity: change.rawActivity,
+            syncedAt: new Date(),
+          },
+        },
+        { upsert: true },
       );
 
-      const relevantChanges = activities.flatMap(activity =>
-        extractRelevantChanges(page.airtableRecordId, activity),
-      );
-      summary.fetched += relevantChanges.length;
-
-      for (const change of relevantChanges) {
-        const result = await AirtableRevisionModel.updateOne(
-          {
-            userId,
-            baseId,
-            tableIdOrName: page.tableIdOrName,
-            issueId: change.issueId,
-            uuid: change.uuid,
-            columnType: change.columnType,
-          },
-          {
-            $set: {
-              oldValue: change.oldValue,
-              newValue: change.newValue,
-              createdDate: change.createdDate,
-              authoredBy: change.authoredBy,
-              rawActivity: change.rawActivity,
-              syncedAt: new Date(),
-            },
-          },
-          { upsert: true },
-        );
-
-        if (result.upsertedCount > 0) {
-          summary.inserted += 1;
-        } else if (result.modifiedCount > 0) {
-          summary.updated += 1;
-        } else {
-          summary.skipped += 1;
-        }
+      if (result.upsertedCount > 0) {
+        summary.inserted += 1;
+      } else if (result.modifiedCount > 0) {
+        summary.updated += 1;
+      } else {
+        summary.skipped += 1;
       }
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unknown revision sync error';
-      summary.errors.push(`record=${page.airtableRecordId}: ${message}`);
+    }
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Unknown revision sync error';
+    summary.errors.push(message);
 
-      if (message.toLowerCase().includes('cookie')) {
-        await markRevisionCookiesInvalid(userId);
-      }
+    if (message.toLowerCase().includes('cookie')) {
+      await markRevisionCookiesInvalid(userId);
     }
   }
 
   return summary;
+}
+
+export async function getSingleRecordRevisionHistory(
+  userId: string,
+  baseId: string,
+  tableIdOrName: string,
+  recordId: string,
+  tableAliases: string[] = [],
+) {
+  const tableKeys = Array.from(
+    new Set([tableIdOrName, ...tableAliases].filter(Boolean)),
+  );
+
+  const page = await AirtablePageModel.findOne({
+    userId,
+    baseId,
+    tableIdOrName: { $in: tableKeys },
+    airtableRecordId: recordId,
+  }).lean<{
+    airtableRecordId: string;
+    createdTime?: Date;
+    syncedAt?: Date;
+    fields?: Record<string, unknown>;
+    tableIdOrName: string;
+  }>();
+
+  const syncTableId = page?.tableIdOrName ?? tableIdOrName;
+  const syncSummary = await syncRevisionHistoryForRecord(
+    userId,
+    baseId,
+    syncTableId,
+    recordId,
+  );
+
+  const revisionTableKeys = Array.from(new Set([...tableKeys, syncTableId]));
+
+  const revisions = await AirtableRevisionModel.find({
+    userId,
+    baseId,
+    tableIdOrName: { $in: revisionTableKeys },
+    issueId: recordId,
+  })
+    .sort({ createdDate: -1 })
+    .select(
+      'issueId uuid columnType oldValue newValue createdDate authoredBy rawActivity syncedAt',
+    )
+    .lean<
+      {
+        issueId: string;
+        uuid: string;
+        columnType: 'Assignee' | 'Status';
+        oldValue: string;
+        newValue: string;
+        createdDate: Date;
+        authoredBy: string;
+        rawActivity: unknown;
+        syncedAt: Date;
+      }[]
+    >();
+
+  return {
+    record: page
+      ? {
+          recordId: page.airtableRecordId,
+          createdTime: page.createdTime
+            ? new Date(page.createdTime).toISOString()
+            : '',
+          syncedAt: page.syncedAt ? new Date(page.syncedAt).toISOString() : '',
+          ...normalizeFields(page.fields ?? {}),
+        }
+      : null,
+    revisions: revisions.map(item => ({
+      issueId: item.issueId,
+      uuid: item.uuid,
+      columnType: item.columnType,
+      oldValue: item.oldValue,
+      newValue: item.newValue,
+      createdDate: new Date(item.createdDate).toISOString(),
+      authoredBy: item.authoredBy,
+      rawActivity: item.rawActivity,
+      syncedAt: new Date(item.syncedAt).toISOString(),
+    })),
+    syncSummary,
+  };
 }

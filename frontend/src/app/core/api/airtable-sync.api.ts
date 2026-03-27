@@ -41,6 +41,24 @@ export type CookieValidationResponse = {
   message: string;
 };
 
+export type RevisionHistoryEntry = {
+  issueId: string;
+  uuid: string;
+  columnType: 'Assignee' | 'Status';
+  oldValue: string;
+  newValue: string;
+  createdDate: string;
+  authoredBy: string;
+  rawActivity: unknown;
+  syncedAt: string;
+};
+
+export type RevisionHistoryResponse = {
+  record: Record<string, unknown> | null;
+  revisions: RevisionHistoryEntry[];
+  syncSummary: SyncSummary;
+};
+
 @Injectable({ providedIn: 'root' })
 export class AirtableSyncApi {
   private readonly http = inject(HttpClient);
@@ -165,6 +183,24 @@ export class AirtableSyncApi {
         baseId,
         tableIdOrName,
         tableAliases,
+      },
+      this.withCredentials,
+    );
+  }
+
+  getRevisionHistory(
+    baseId: string,
+    tableIdOrName: string,
+    recordId: string,
+    tableAliases: string[] = [],
+  ) {
+    return this.http.post<RevisionHistoryResponse>(
+      `${this.apiUrl}/sync/revisions/history`,
+      {
+        baseId,
+        tableIdOrName,
+        tableAliases,
+        recordId,
       },
       this.withCredentials,
     );

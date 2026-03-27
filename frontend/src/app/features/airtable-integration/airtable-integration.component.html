@@ -124,6 +124,63 @@
 
         <ag-grid-angular class="ag-theme-quartz data-grid" [columnDefs]="gridColumnDefs()"
             [defaultColDef]="defaultColDef" [rowData]="rowData()" [quickFilterText]="searchKeyword()"
-            (gridReady)="onGridReady($event)" />
+            (gridReady)="onGridReady($event)" (rowClicked)="onRowClicked($event)" />
+
+        @if (rowDetailsOpen()) {
+        <div class="row-details-backdrop" (click)="closeRowDetails()">
+            <div class="row-details-modal" (click)="$event.stopPropagation()">
+                <div class="row-details-header">
+                    <h2>Row Details</h2>
+                    <button mat-stroked-button (click)="closeRowDetails()">Close</button>
+                </div>
+
+                <div class="row-details-columns">
+                    <section class="row-details-section">
+                        <h3>Complete Row Data</h3>
+                        @if (selectedRowData(); as row) {
+                        <div class="row-kv-list">
+                            @for (entry of row | keyvalue; track entry.key) {
+                            <div class="row-kv-item">
+                                <div class="row-kv-key">{{ entry.key }}</div>
+                                <div class="row-kv-value">{{ entry.value }}</div>
+                            </div>
+                            }
+                        </div>
+                        }
+                    </section>
+
+                    <section class="row-details-section">
+                        <h3>Revision History</h3>
+
+                        @if (loadingRowDetails()) {
+                        <div class="row-details-empty">Loading revision history...</div>
+                        } @else if (selectedRowRevisions().length === 0) {
+                        <div class="row-details-empty">No tracked status/assignee revisions found.</div>
+                        } @else {
+                        <div class="revision-list">
+                            @for (revision of selectedRowRevisions(); track revision.uuid + '-' + revision.columnType) {
+                            <article class="revision-item">
+                                <div class="revision-meta">
+                                    <span class="revision-pill">{{ revision.columnType }}</span>
+                                    <span>{{ revision.createdDate | date:'medium' }}</span>
+                                </div>
+                                <div class="revision-change">
+                                    <span class="old-value">{{ revision.oldValue || 'empty' }}</span>
+                                    <span class="arrow">→</span>
+                                    <span class="new-value">{{ revision.newValue || 'empty' }}</span>
+                                </div>
+                                <div class="revision-sub">
+                                    <span>Author: {{ revision.authoredBy || 'unknown' }}</span>
+                                    <span>ID: {{ revision.uuid }}</span>
+                                </div>
+                            </article>
+                            }
+                        </div>
+                        }
+                    </section>
+                </div>
+            </div>
+        </div>
+        }
     </mat-card>
 </section>

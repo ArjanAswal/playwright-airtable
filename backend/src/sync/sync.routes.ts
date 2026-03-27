@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import {
+  getSingleRecordRevisionHistory,
   getSyncedCollectionData,
   syncRevisionHistory,
   syncBases,
@@ -15,6 +16,9 @@ const baseSchema = z.object({ baseId: z.string().min(1) });
 const tableSchema = baseSchema.extend({ tableIdOrName: z.string().min(1) });
 const collectionDataSchema = tableSchema.extend({
   tableAliases: z.array(z.string().min(1)).optional(),
+});
+const revisionHistorySchema = collectionDataSchema.extend({
+  recordId: z.string().min(1),
 });
 const revisionCookieValidationSchema = z.object({
   recordId: z.string().min(1).optional(),
@@ -154,6 +158,31 @@ syncRouter.post('/revisions', async (req, res) => {
       userId,
       baseId,
       tableIdOrName,
+      tableAliases,
+    );
+    res.json(result);
+  } catch (error) {
+    res.status(400).json({
+      error: error instanceof Error ? error.message : 'Invalid request',
+    });
+  }
+});
+
+syncRouter.post('/revisions/history', async (req, res) => {
+  try {
+    const userId = req.auth?.userId;
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthenticated request.' });
+      return;
+    }
+
+    const { baseId, tableIdOrName, tableAliases, recordId } =
+      revisionHistorySchema.parse(req.body ?? {});
+    const result = await getSingleRecordRevisionHistory(
+      userId,
+      baseId,
+      tableIdOrName,
+      recordId,
       tableAliases,
     );
     res.json(result);

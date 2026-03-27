@@ -15,10 +15,12 @@ import {
   ColDef,
   GridApi,
   GridReadyEvent,
+  RowClickedEvent,
   ValueFormatterParams,
 } from 'ag-grid-community';
 import {
   AirtableBase,
+  RevisionHistoryEntry,
   AirtableSyncApi,
   AirtableTable,
 } from '../../core/api/airtable-sync.api';
@@ -64,11 +66,17 @@ export class AirtableIntegrationComponent {
   protected readonly loadingTables = signal(false);
   protected readonly syncingEntity = signal(false);
   protected readonly loadingEntityData = signal(false);
+  protected readonly loadingRowDetails = signal(false);
   protected readonly startingBrowserLogin = signal(false);
   protected readonly submittingMfa = signal(false);
   protected readonly validatingCookies = signal(false);
   protected readonly syncingRevisions = signal(false);
   protected readonly rowData = signal<Array<Record<string, unknown>>>([]);
+  protected readonly rowDetailsOpen = signal(false);
+  protected readonly selectedRowData = signal<Record<string, unknown> | null>(
+    null,
+  );
+  protected readonly selectedRowRevisions = signal<RevisionHistoryEntry[]>([]);
   protected readonly displayedRowCount = signal(0);
   protected readonly gridColumnDefs = signal<ColDef[]>([
     { field: 'recordId', headerName: 'Record ID', pinned: 'left' },
@@ -102,6 +110,10 @@ export class AirtableIntegrationComponent {
   };
 
   private gridApi?: GridApi;
+  private readonly revisionHistoryCache = new Map<
+    string,
+    RevisionHistoryEntry[]
+  >();
 
   constructor(
     private readonly api: AirtableSyncApi,
@@ -140,6 +152,10 @@ export class AirtableIntegrationComponent {
         this.automationLogs.set([]);
         this.cookieStatus.set('unknown');
         this.cookieMessage.set('Cookies not validated yet.');
+        this.revisionHistoryCache.clear();
+        this.rowDetailsOpen.set(false);
+        this.selectedRowData.set(null);
+        this.selectedRowRevisions.set([]);
         this.updateGridData([], this.gridColumnDefs());
         this.showMessage('Disconnected from Airtable session.');
       },
@@ -159,6 +175,59 @@ export class AirtableIntegrationComponent {
   protected onGridReady(event: GridReadyEvent): void {
     this.gridApi = event.api;
     this.updateGridData(this.rowData(), this.gridColumnDefs());
+  }
+
+  protected onRowClicked(event: RowClickedEvent): void {
+    const row = (event.data ?? null) as Record<string, unknown> | null;
+    const recordIdValue = row?.['recordId'];
+    const recordId =
+      typeof recordIdValue === 'string' ? recordIdValue.trim() : '';
+
+    if (!row || !recordId) {
+      this.showMessage('Selected row has no recordId.');
+      return;
+    }
+
+    this.selectedRowData.set(row);
+    this.rowDetailsOpen.set(true);
+
+    const cached = this.revisionHistoryCache.get(recordId);
+    if (cached) {
+      this.selectedRowRevisions.set(cached);
+      return;
+    }
+
+    const baseId = this.selectedBaseId();
+    const tableId = this.selectedEntityId();
+    const tableName = this.selectedEntityName();
+    if (!baseId || !tableId || !tableName) {
+      this.showMessage('Select base and entity before loading row revisions.');
+      return;
+    }
+
+    const aliases = tableId === tableName ? [] : [tableName];
+
+    this.loadingRowDetails.set(true);
+    this.selectedRowRevisions.set([]);
+    this.api.getRevisionHistory(baseId, tableId, recordId, aliases).subscribe({
+      next: result => {
+        if (result.record) {
+          this.selectedRowData.set(result.record);
+        }
+
+        this.selectedRowRevisions.set(result.revisions);
+        this.revisionHistoryCache.set(recordId, result.revisions);
+      },
+      error: () => {
+        this.selectedRowRevisions.set([]);
+        this.showMessage('Failed to load revision history for this row.');
+      },
+      complete: () => this.loadingRowDetails.set(false),
+    });
+  }
+
+  protected closeRowDetails(): void {
+    this.rowDetailsOpen.set(false);
   }
 
   protected connectAirtable(): void {
@@ -305,6 +374,10 @@ export class AirtableIntegrationComponent {
         this.selectedBaseId.set('');
         this.selectedEntityId.set('');
         this.selectedEntityName.set('');
+        this.revisionHistoryCache.clear();
+        this.rowDetailsOpen.set(false);
+        this.selectedRowData.set(null);
+        this.selectedRowRevisions.set([]);
         this.updateGridData([], this.gridColumnDefs());
         this.showMessage(`Loaded ${result.count} bases.`);
       },
@@ -395,6 +468,10 @@ export class AirtableIntegrationComponent {
     this.tables.set([]);
     this.selectedEntityId.set('');
     this.selectedEntityName.set('');
+    this.revisionHistoryCache.clear();
+    this.rowDetailsOpen.set(false);
+    this.selectedRowData.set(null);
+    this.selectedRowRevisions.set([]);
     this.updateGridData([], this.gridColumnDefs());
     this.loadTables();
   }
@@ -403,6 +480,10 @@ export class AirtableIntegrationComponent {
     const table = this.tables().find(item => item.id === entityId);
     this.selectedEntityId.set(entityId);
     this.selectedEntityName.set(table?.name ?? '');
+    this.revisionHistoryCache.clear();
+    this.rowDetailsOpen.set(false);
+    this.selectedRowData.set(null);
+    this.selectedRowRevisions.set([]);
     this.updateGridData([], this.gridColumnDefs());
   }
 

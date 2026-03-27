@@ -177,6 +177,10 @@ export class AirtableClient {
     const locationHeader = String(response.headers?.location ?? '');
     const contentType = String(response.headers?.['content-type'] ?? 'unknown');
     const bodyPreview = this.rowActivityResponsePreview(response.data);
+    const responseKeys =
+      response.data && typeof response.data === 'object'
+        ? Object.keys(response.data as Record<string, unknown>).join(',')
+        : 'non-object-response';
     const redirectToAuth =
       response.status >= 300 &&
       response.status < 400 &&
@@ -184,6 +188,9 @@ export class AirtableClient {
 
     console.info(
       `[row-activities][${userId}] record=${recordId} baseId=${baseId ?? 'unknown'} status=${response.status} contentType=${contentType} location=${locationHeader || 'none'}`,
+    );
+    console.info(
+      `[row-activities][${userId}] responseKeys=${responseKeys} preview=${bodyPreview}`,
     );
 
     if (response.status === 401 || response.status === 403 || redirectToAuth) {
