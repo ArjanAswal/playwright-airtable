@@ -27,11 +27,13 @@ export type BrowserLoginStartResponse = {
   requiresMfa: boolean;
   cookieCount: number;
   message: string;
+  progress: string[];
 };
 
 export type BrowserMfaSubmitResponse = {
   ok: true;
   cookieCount: number;
+  progress: string[];
 };
 
 export type CookieValidationResponse = {
@@ -142,7 +144,7 @@ export class AirtableSyncApi {
     );
   }
 
-  validateRevisionCookies(recordId: string) {
+  validateRevisionCookies(recordId?: string) {
     return this.http.post<CookieValidationResponse>(
       `${this.apiUrl}/sync/revision-cookies/validate`,
       {

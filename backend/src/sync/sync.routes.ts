@@ -17,7 +17,7 @@ const collectionDataSchema = tableSchema.extend({
   tableAliases: z.array(z.string().min(1)).optional(),
 });
 const revisionCookieValidationSchema = z.object({
-  recordId: z.string().min(1),
+  recordId: z.string().min(1).optional(),
 });
 
 syncRouter.post('/bases', async (req, res) => {

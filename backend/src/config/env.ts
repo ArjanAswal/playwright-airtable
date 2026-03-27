@@ -1,7 +1,18 @@
 import dotenv from 'dotenv';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
-dotenv.config();
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+const envCandidates = [
+  path.resolve(process.cwd(), '.env'),
+  path.resolve(process.cwd(), 'backend/.env'),
+  path.resolve(moduleDir, '../../.env'),
+];
+
+const envPath = envCandidates.find(candidate => fs.existsSync(candidate));
+dotenv.config(envPath ? { path: envPath } : undefined);
 
 const envSchema = z.object({
   NODE_ENV: z

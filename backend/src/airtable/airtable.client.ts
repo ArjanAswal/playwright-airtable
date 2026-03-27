@@ -21,6 +21,16 @@ function sleep(ms: number): Promise<void> {
 export class AirtableClient {
   constructor() {}
 
+  private rowActivityResponsePreview(payload: unknown): string {
+    if (payload === null || payload === undefined) {
+      return '[empty-body]';
+    }
+
+    const raw =
+      typeof payload === 'string' ? payload : JSON.stringify(payload, null, 0);
+    return raw.length > 800 ? `${raw.slice(0, 800)}... [truncated]` : raw;
+  }
+
   private readonly scrapeClient = axios.create({
     baseURL: 'https://airtable.com',
     timeout: 20000,
@@ -112,6 +122,10 @@ export class AirtableClient {
   async fetchRowActivities(
     userId: string,
     recordId: string,
+    options?: {
+      baseId?: string;
+      tableIdOrName?: string;
+    },
   ): Promise<AirtableActivityEntry[]> {
     const cookieHeader = await getRevisionCookieHeader(userId);
     if (!cookieHeader) {
@@ -119,6 +133,14 @@ export class AirtableClient {
         'Missing Airtable revision cookies. Complete browser login and MFA first.',
       );
     }
+
+    const baseId = options?.baseId;
+    const tableIdOrName = options?.tableIdOrName;
+    const referer = baseId
+      ? `https://airtable.com/${baseId}${
+          tableIdOrName ? `/${encodeURIComponent(tableIdOrName)}` : ''
+        }`
+      : 'https://airtable.com/';
 
     const response = await this.requestWithRetry(() =>
       this.scrapeClient.get<AirtableRowActivityResponse>(
@@ -132,11 +154,17 @@ export class AirtableClient {
               shouldIncludeRowActivityOrCommentUserObjById: true,
             }),
             requestId: `req${crypto.randomBytes(8).toString('hex')}`,
-            secretSocketId:
-              env.AIRTABLE_SECRET_SOCKET_ID ?? 'missing-socket-id',
+            ...(env.AIRTABLE_SECRET_SOCKET_ID
+              ? { secretSocketId: env.AIRTABLE_SECRET_SOCKET_ID }
+              : {}),
           },
           headers: {
+            Accept: 'application/json, text/javascript, */*; q=0.01',
             Cookie: cookieHeader,
+            Referer: referer,
+            'X-Requested-With': 'XMLHttpRequest',
+            ...(baseId ? { 'x-airtable-application-id': baseId } : {}),
+            'x-airtable-inter-service-client': 'webClient',
           },
           maxRedirects: 0,
           validateStatus: status => status >= 200 && status < 500,
@@ -144,17 +172,33 @@ export class AirtableClient {
       ),
     );
 
-    if (
-      response.status === 401 ||
-      response.status === 403 ||
-      response.status === 302
-    ) {
-      throw new Error('Stored Airtable cookies are invalid or expired.');
+    const locationHeader = String(response.headers?.location ?? '');
+    const contentType = String(response.headers?.['content-type'] ?? 'unknown');
+    const bodyPreview = this.rowActivityResponsePreview(response.data);
+    const redirectToAuth =
+      response.status >= 300 &&
+      response.status < 400 &&
+      /login|verify|challenge/i.test(locationHeader);
+
+    console.info(
+      `[row-activities][${userId}] record=${recordId} baseId=${baseId ?? 'unknown'} status=${response.status} contentType=${contentType} location=${locationHeader || 'none'}`,
+    );
+
+    if (response.status === 401 || response.status === 403 || redirectToAuth) {
+      throw new Error(
+        `Stored Airtable cookies are invalid or expired. status=${response.status} location=${locationHeader || 'none'} contentType=${contentType} preview=${bodyPreview}`,
+      );
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error(
+        `Unexpected redirect while fetching row activities (status ${response.status}, location: ${locationHeader || 'none'}, contentType: ${contentType}, preview: ${bodyPreview}).`,
+      );
     }
 
     if (response.status >= 400) {
       throw new Error(
-        `Failed to fetch row activities for record ${recordId}. Status: ${response.status}`,
+        `Failed to fetch row activities for record ${recordId}. Status: ${response.status}, contentType: ${contentType}, preview: ${bodyPreview}`,
       );
     }
 

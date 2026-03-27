@@ -78,6 +78,32 @@ p {
   padding: 0 2px 8px;
 }
 
+.automation-log {
+  border: 1px solid #d8deea;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 10px;
+  margin-bottom: 10px;
+  font-size: 0.86rem;
+  color: #2a3446;
+
+  ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    max-height: 160px;
+    overflow: auto;
+  }
+}
+
+.automation-log-title {
+  font-weight: 700;
+}
+
+.automation-log-empty {
+  margin-top: 6px;
+  color: #6a7486;
+}
+
 .data-grid {
   width: 100%;
   height: calc(100vh - 300px);

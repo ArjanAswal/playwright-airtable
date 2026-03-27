@@ -55,6 +55,7 @@ export class AirtableIntegrationComponent {
   protected readonly loginPassword = signal('');
   protected readonly mfaCode = signal('');
   protected readonly browserSessionId = signal('');
+  protected readonly automationLogs = signal<string[]>([]);
   protected readonly cookieStatus = signal<'unknown' | 'valid' | 'invalid'>(
     'unknown',
   );
@@ -136,6 +137,7 @@ export class AirtableIntegrationComponent {
         this.searchKeyword.set('');
         this.browserSessionId.set('');
         this.mfaCode.set('');
+        this.automationLogs.set([]);
         this.cookieStatus.set('unknown');
         this.cookieMessage.set('Cookies not validated yet.');
         this.updateGridData([], this.gridColumnDefs());
@@ -175,6 +177,7 @@ export class AirtableIntegrationComponent {
     this.startingBrowserLogin.set(true);
     this.api.startBrowserLogin(email, password).subscribe({
       next: result => {
+        this.automationLogs.set(result.progress ?? []);
         this.browserSessionId.set(result.sessionId ?? '');
         this.cookieStatus.set('unknown');
 
@@ -190,10 +193,17 @@ export class AirtableIntegrationComponent {
           result.message ||
             `Cookies captured (${result.cookieCount}). Validate before revision sync.`,
         );
+        this.appendAutomationLog(
+          `Cookies captured without MFA: ${result.cookieCount}.`,
+        );
         this.showMessage('Login completed and cookies captured.');
       },
-      error: () =>
-        this.showMessage('Unable to start browser login. Check credentials.'),
+      error: error => {
+        const details = this.extractErrorDetails(error);
+        this.appendAutomationLogs(details.progress);
+        this.appendAutomationLog(`Error: ${details.message}`);
+        this.showMessage(details.message);
+      },
       complete: () => this.startingBrowserLogin.set(false),
     });
   }
@@ -215,38 +225,49 @@ export class AirtableIntegrationComponent {
     this.submittingMfa.set(true);
     this.api.submitBrowserMfa(sessionId, mfaCode).subscribe({
       next: result => {
+        this.appendAutomationLogs(result.progress ?? []);
         this.cookieStatus.set('unknown');
         this.cookieMessage.set(
           `Captured ${result.cookieCount} cookies. Validate before revision sync.`,
         );
+        this.appendAutomationLog(
+          `Cookies captured after MFA: ${result.cookieCount}.`,
+        );
         this.showMessage('MFA accepted and cookies captured.');
       },
-      error: () =>
-        this.showMessage('MFA submission failed. Start browser login again.'),
+      error: error => {
+        const details = this.extractErrorDetails(error);
+        this.appendAutomationLogs(details.progress);
+        this.appendAutomationLog(`Error: ${details.message}`);
+        this.showMessage(details.message);
+      },
       complete: () => this.submittingMfa.set(false),
     });
   }
 
   protected validateRevisionCookies(): void {
     const recordId = this.rowData()?.[0]?.['recordId'];
-    if (typeof recordId !== 'string' || !recordId) {
-      this.showMessage(
-        'Load collection rows first so validation can target a task.',
-      );
-      return;
-    }
+    const targetRecordId = typeof recordId === 'string' ? recordId : undefined;
+
+    this.appendAutomationLog(
+      `Validating cookies using ${targetRecordId ? `record ${targetRecordId}` : 'auto-selected synced record'}.`,
+    );
 
     this.validatingCookies.set(true);
-    this.api.validateRevisionCookies(recordId).subscribe({
+    this.api.validateRevisionCookies(targetRecordId).subscribe({
       next: result => {
         this.cookieStatus.set(result.valid ? 'valid' : 'invalid');
         this.cookieMessage.set(result.message);
+        this.appendAutomationLog(`Validate cookies result: ${result.message}`);
         this.showMessage(result.message);
       },
-      error: () => {
+      error: error => {
+        const details = this.extractErrorDetails(error);
         this.cookieStatus.set('invalid');
-        this.cookieMessage.set('Cookie validation request failed.');
-        this.showMessage('Cookie validation request failed.');
+        this.cookieMessage.set(details.message);
+        this.appendAutomationLogs(details.progress);
+        this.appendAutomationLog(`Validate cookies error: ${details.message}`);
+        this.showMessage(details.message);
       },
       complete: () => this.validatingCookies.set(false),
     });
@@ -436,5 +457,42 @@ export class AirtableIntegrationComponent {
 
   private showMessage(message: string): void {
     this.snackBar.open(message, 'Close', { duration: 3000 });
+  }
+
+  private appendAutomationLog(message: string): void {
+    const now = new Date().toISOString();
+    this.automationLogs.update(logs =>
+      [...logs, `${now} ${message}`].slice(-40),
+    );
+  }
+
+  private appendAutomationLogs(messages: string[]): void {
+    if (!messages.length) {
+      return;
+    }
+
+    const now = new Date().toISOString();
+    this.automationLogs.update(logs =>
+      [...logs, ...messages.map(message => `${now} ${message}`)].slice(-40),
+    );
+  }
+
+  private extractErrorDetails(error: unknown): {
+    message: string;
+    progress: string[];
+  } {
+    const defaultMessage = 'Browser automation request failed.';
+    const payload =
+      typeof error === 'object' && error !== null
+        ? (error as { error?: { error?: string; progress?: unknown } }).error
+        : undefined;
+
+    const message =
+      typeof payload?.error === 'string' ? payload.error : defaultMessage;
+    const progress = Array.isArray(payload?.progress)
+      ? payload.progress.filter(item => typeof item === 'string')
+      : [];
+
+    return { message, progress };
   }
 }

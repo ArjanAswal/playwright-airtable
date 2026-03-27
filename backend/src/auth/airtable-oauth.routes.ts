@@ -7,6 +7,7 @@ import {
   exchangeCodeForToken,
 } from './airtable-oauth.service.js';
 import {
+  BrowserAutomationError,
   startBrowserLogin,
   submitMfaCodeAndCaptureCookies,
 } from './airtable-browser-automation.service.js';
@@ -33,11 +34,14 @@ airtableAuthRouter.post('/browser/start', async (req, res) => {
     const result = await startBrowserLogin(userId, email, password);
     res.json(result);
   } catch (error) {
+    const progress =
+      error instanceof BrowserAutomationError ? error.progress : undefined;
     res.status(400).json({
       error:
         error instanceof Error
           ? error.message
           : 'Failed to start browser login session.',
+      progress,
     });
   }
 });
@@ -66,9 +70,12 @@ airtableAuthRouter.post('/browser/mfa', async (req, res) => {
     );
     res.json({ ok: true, ...result });
   } catch (error) {
+    const progress =
+      error instanceof BrowserAutomationError ? error.progress : undefined;
     res.status(400).json({
       error:
         error instanceof Error ? error.message : 'Failed to submit MFA code.',
+      progress,
     });
   }
 });

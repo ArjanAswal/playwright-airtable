@@ -109,6 +109,19 @@
             <span>{{ cookieMessage() }}</span>
         </div>
 
+        <div class="automation-log">
+            <div class="automation-log-title">Browser Automation Progress</div>
+            @if (automationLogs().length === 0) {
+            <div class="automation-log-empty">No browser automation events yet.</div>
+            } @else {
+            <ul>
+                @for (entry of automationLogs(); track entry) {
+                <li>{{ entry }}</li>
+                }
+            </ul>
+            }
+        </div>
+
         <ag-grid-angular class="ag-theme-quartz data-grid" [columnDefs]="gridColumnDefs()"
             [defaultColDef]="defaultColDef" [rowData]="rowData()" [quickFilterText]="searchKeyword()"
             (gridReady)="onGridReady($event)" />

@@ -255,10 +255,41 @@ export async function getSyncedCollectionData(
 
 export async function validateRevisionCookies(
   userId: string,
-  recordId: string,
+  recordId?: string,
 ): Promise<{ valid: boolean; message: string }> {
+  const fallbackDoc = await AirtablePageModel.findOne({
+    userId,
+    endpointType: 'tickets',
+  })
+    .sort({ syncedAt: -1 })
+    .select('airtableRecordId baseId tableIdOrName')
+    .lean<{
+      airtableRecordId?: string;
+      baseId?: string;
+      tableIdOrName?: string;
+    }>();
+
+  const targetRecordId =
+    typeof recordId === 'string' && recordId.trim().length > 0
+      ? recordId.trim()
+      : fallbackDoc?.airtableRecordId;
+
+  const targetBaseId = fallbackDoc?.baseId;
+  const targetTableIdOrName = fallbackDoc?.tableIdOrName;
+
+  if (!targetRecordId) {
+    return {
+      valid: false,
+      message:
+        'No synced ticket record found to validate cookies. Sync tickets or load data first.',
+    };
+  }
+
   try {
-    await airtableClient.fetchRowActivities(userId, recordId);
+    await airtableClient.fetchRowActivities(userId, targetRecordId, {
+      baseId: targetBaseId,
+      tableIdOrName: targetTableIdOrName,
+    });
     return { valid: true, message: 'Revision cookies are valid.' };
   } catch (error) {
     await markRevisionCookiesInvalid(userId);
@@ -301,6 +332,10 @@ export async function syncRevisionHistory(
       const activities = await airtableClient.fetchRowActivities(
         userId,
         page.airtableRecordId,
+        {
+          baseId,
+          tableIdOrName: page.tableIdOrName,
+        },
       );
 
       const relevantChanges = activities.flatMap(activity =>
