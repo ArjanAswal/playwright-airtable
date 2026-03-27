@@ -163,6 +163,8 @@ export class AirtableClient {
             Cookie: cookieHeader,
             Referer: referer,
             'X-Requested-With': 'XMLHttpRequest',
+            'x-time-zone': 'Asia/Calcutta',
+            'x-user-locale': 'en',
             ...(baseId ? { 'x-airtable-application-id': baseId } : {}),
             'x-airtable-inter-service-client': 'webClient',
           },
