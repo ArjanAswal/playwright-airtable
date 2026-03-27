@@ -162,7 +162,13 @@ export async function syncTableRecords(
   baseId: string,
   tableIdOrName: string,
   endpointType: 'tickets' | 'users',
-): Promise<SyncSummary> {
+): Promise<
+  SyncSummary & {
+    count: number;
+    fields: string[];
+    rows: Array<Record<string, unknown>>;
+  }
+> {
   const summary = emptySummary();
   const records = await airtableClient.fetchRecords(
     userId,
@@ -208,7 +214,16 @@ export async function syncTableRecords(
     }
   }
 
-  return summary;
+  const collectionData = await getSyncedCollectionData(
+    userId,
+    baseId,
+    tableIdOrName,
+  );
+
+  return {
+    ...summary,
+    ...collectionData,
+  };
 }
 
 export async function getSyncedCollectionData(
