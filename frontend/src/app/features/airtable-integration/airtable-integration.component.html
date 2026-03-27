@@ -19,14 +19,14 @@
         </div>
 
         <div class="toolbar">
-            <mat-form-field appearance="fill">
+            <mat-form-field appearance="outline">
                 <mat-label>Active Integration</mat-label>
                 <mat-select [ngModel]="activeIntegration()" (ngModelChange)="activeIntegration.set($event)">
                     <mat-option value="airtable">Airtable</mat-option>
                 </mat-select>
             </mat-form-field>
 
-            <mat-form-field appearance="fill">
+            <mat-form-field appearance="outline">
                 <mat-label>Project (Base)</mat-label>
                 <mat-select [disabled]="isBusy()" [ngModel]="selectedBaseId()"
                     (ngModelChange)="selectedBaseId.set($event); onBaseChanged()">
@@ -36,7 +36,7 @@
                 </mat-select>
             </mat-form-field>
 
-            <mat-form-field appearance="fill">
+            <mat-form-field appearance="outline">
                 <mat-label>Entity</mat-label>
                 <mat-select [disabled]="isBusy()" [ngModel]="selectedEntityId()"
                     (ngModelChange)="onEntityChanged($event)">
@@ -46,7 +46,7 @@
                 </mat-select>
             </mat-form-field>
 
-            <mat-form-field appearance="fill">
+            <mat-form-field appearance="outline">
                 <mat-label>Search</mat-label>
                 <input matInput [disabled]="isBusy()" [ngModel]="searchKeyword()"
                     (ngModelChange)="searchKeyword.set($event)" placeholder="keyword across all columns" />
@@ -64,19 +64,19 @@
 
         <div class="automation-panel">
             <div class="automation-login-row">
-                <mat-form-field appearance="fill" class="compact-field">
+                <mat-form-field appearance="outline" class="compact-field">
                     <mat-label>Airtable Login Email</mat-label>
                     <input matInput [disabled]="isBusy()" [ngModel]="loginEmail()"
                         (ngModelChange)="loginEmail.set($event)" />
                 </mat-form-field>
 
-                <mat-form-field appearance="fill" class="compact-field">
+                <mat-form-field appearance="outline" class="compact-field">
                     <mat-label>Airtable Login Password</mat-label>
                     <input matInput type="password" [disabled]="isBusy()" [ngModel]="loginPassword()"
                         (ngModelChange)="loginPassword.set($event)" />
                 </mat-form-field>
 
-                <mat-form-field appearance="fill" class="compact-field">
+                <mat-form-field appearance="outline" class="compact-field">
                     <mat-label>MFA Code (only if prompted)</mat-label>
                     <input matInput [disabled]="isBusy()" [ngModel]="mfaCode()" (ngModelChange)="mfaCode.set($event)" />
                 </mat-form-field>

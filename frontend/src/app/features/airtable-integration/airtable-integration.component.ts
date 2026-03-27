@@ -628,6 +628,15 @@ export class AirtableIntegrationComponent {
 
   private formatCellValue(params: ValueFormatterParams): string {
     const { value } = params;
+    const fieldName =
+      typeof params.colDef?.field === 'string'
+        ? params.colDef.field.toLowerCase()
+        : '';
+
+    if (fieldName === 'assignee') {
+      return this.formatAssigneeValue(value);
+    }
+
     if (value === null || value === undefined) {
       return '';
     }
@@ -648,6 +657,49 @@ export class AirtableIntegrationComponent {
     try {
       const parsed = JSON.parse(trimmed);
       return JSON.stringify(parsed);
+    } catch {
+      return value;
+    }
+  }
+
+  private formatAssigneeValue(value: unknown): string {
+    const parsed = this.parsePotentialJson(value);
+
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const assignee = parsed as {
+        id?: unknown;
+        email?: unknown;
+        name?: unknown;
+      };
+
+      if (typeof assignee.name === 'string' && assignee.name.trim()) {
+        return assignee.name.trim();
+      }
+
+      if (typeof assignee.email === 'string' && assignee.email.trim()) {
+        return assignee.email.trim();
+      }
+
+      if (typeof assignee.id === 'string' && assignee.id.trim()) {
+        return assignee.id.trim();
+      }
+    }
+
+    return typeof value === 'string' ? value : String(value ?? '');
+  }
+
+  private parsePotentialJson(value: unknown): unknown {
+    if (typeof value !== 'string') {
+      return value;
+    }
+
+    const trimmed = value.trim();
+    if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) {
+      return value;
+    }
+
+    try {
+      return JSON.parse(trimmed);
     } catch {
       return value;
     }

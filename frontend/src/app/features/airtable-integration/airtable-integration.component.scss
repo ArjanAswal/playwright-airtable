@@ -16,7 +16,7 @@
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 8px;
+  margin-bottom: 14px;
 }
 
 h1 {
@@ -95,17 +95,19 @@ p {
 }
 
 ::ng-deep .mat-mdc-form-field {
-  line-height: 1.2;
+  line-height: normal;
 }
 
 ::ng-deep .mat-mdc-form-field .mdc-text-field {
   background-color: #ffffff;
+  border: 1px solid #cbd5e4;
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(15, 33, 61, 0.12);
 }
 
-::ng-deep .mat-mdc-form-field .mat-mdc-form-field-infix {
-  min-height: 44px;
-  padding-top: 10px;
-  padding-bottom: 6px;
+::ng-deep .mat-mdc-form-field .mdc-text-field--focused {
+  border-color: #8ba7cd;
+  box-shadow: 0 0 0 3px rgba(96, 141, 198, 0.16);
 }
 
 ::ng-deep .mat-mdc-form-field .mdc-floating-label {
@@ -127,6 +129,18 @@ p {
 
 ::ng-deep .mat-mdc-option {
   background: #ffffff !important;
+}
+
+::ng-deep .mat-mdc-snack-bar-container .mdc-snackbar__surface {
+  background: #1b2f53 !important;
+  color: #f4f7ff !important;
+  border: 1px solid #2e4a7a;
+  box-shadow: 0 10px 26px rgba(15, 33, 61, 0.35);
+  opacity: 1 !important;
+}
+
+::ng-deep .mat-mdc-snack-bar-container .mat-mdc-button {
+  color: #cfe0ff !important;
 }
 
 ::ng-deep .cdk-overlay-pane,
