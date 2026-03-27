@@ -45,6 +45,16 @@ import {
   styleUrl: './airtable-integration.component.scss',
 })
 export class AirtableIntegrationComponent {
+  private static readonly preferredFieldOrder = [
+    'recordId',
+    'Name',
+    'Status',
+    'Assignee',
+    'Notes',
+    'createdTime',
+    'syncedAt',
+  ];
+
   protected readonly activeIntegration = signal('airtable');
   protected readonly isConnected = signal(false);
   protected readonly bases = signal<AirtableBase[]>([]);
@@ -240,8 +250,10 @@ export class AirtableIntegrationComponent {
       return [];
     }
 
-    return Object.entries(row)
-      .filter(([key]) => key.toLowerCase() !== 'attachment summary')
+    const orderedKeys = this.orderFields(Object.keys(row));
+
+    return orderedKeys
+      .map(key => [key, row[key]] as const)
       .map(([key, value]) => ({ key, lines: this.toDetailLines(value) }));
   }
 
@@ -571,7 +583,9 @@ export class AirtableIntegrationComponent {
     rows: Array<Record<string, unknown>>,
     count?: number,
   ): void {
-    const columns: ColDef[] = fields.map(field => ({
+    const orderedFields = this.orderFields(fields);
+
+    const columns: ColDef[] = orderedFields.map(field => ({
       field,
       headerName: this.toTitleCase(field),
       pinned: field === 'recordId' ? ('left' as const) : undefined,
@@ -583,6 +597,27 @@ export class AirtableIntegrationComponent {
     this.showMessage(
       `Loaded ${typeof count === 'number' ? count : rows.length} rows.`,
     );
+  }
+
+  private orderFields(fields: string[]): string[] {
+    const uniqueFields = Array.from(new Set(fields));
+
+    return uniqueFields.sort((left, right) => {
+      const leftIndex =
+        AirtableIntegrationComponent.preferredFieldOrder.indexOf(left);
+      const rightIndex =
+        AirtableIntegrationComponent.preferredFieldOrder.indexOf(right);
+
+      const leftRank = leftIndex === -1 ? Number.MAX_SAFE_INTEGER : leftIndex;
+      const rightRank =
+        rightIndex === -1 ? Number.MAX_SAFE_INTEGER : rightIndex;
+
+      if (leftRank !== rightRank) {
+        return leftRank - rightRank;
+      }
+
+      return left.localeCompare(right);
+    });
   }
 
   private toTitleCase(value: string): string {

@@ -69,6 +69,10 @@ p {
   width: 100%;
 }
 
+.compact-field button {
+  height: 38px;
+}
+
 .automation-actions {
   grid-column: 1 / -1;
   display: flex;
@@ -90,14 +94,27 @@ p {
   display: none;
 }
 
-::ng-deep .mat-mdc-text-field-wrapper {
-  height: 40px !important;
+::ng-deep .mat-mdc-form-field {
+  line-height: 1.2;
 }
 
-::ng-deep .mat-mdc-form-field-infix {
-  min-height: 40px !important;
-  padding-top: 8px !important;
-  padding-bottom: 8px !important;
+::ng-deep .mat-mdc-form-field .mdc-text-field {
+  background-color: #ffffff;
+}
+
+::ng-deep .mat-mdc-form-field .mat-mdc-form-field-infix {
+  min-height: 44px;
+  padding-top: 10px;
+  padding-bottom: 6px;
+}
+
+::ng-deep .mat-mdc-form-field .mdc-floating-label {
+  font-size: 0.82rem;
+}
+
+::ng-deep .mat-mdc-input-element,
+::ng-deep .mat-mdc-select-value-text {
+  font-size: 0.84rem;
 }
 
 ::ng-deep .mat-mdc-select-panel {
@@ -105,6 +122,7 @@ p {
   border: 1px solid #d3d8e2 !important;
   box-shadow: 0 12px 30px rgba(16, 35, 67, 0.2) !important;
   opacity: 1 !important;
+  border-radius: 8px !important;
 }
 
 ::ng-deep .mat-mdc-option {
