@@ -1,7 +1,9 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
+import { finalize } from 'rxjs/operators';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -73,6 +75,7 @@ export class AirtableIntegrationComponent {
   );
   protected readonly cookieMessage = signal('Cookies not validated yet.');
   protected readonly loadingBases = signal(false);
+  protected readonly loadingAuthCheck = signal(false);
   protected readonly loadingTables = signal(false);
   protected readonly syncingEntity = signal(false);
   protected readonly loadingEntityData = signal(false);
@@ -100,6 +103,7 @@ export class AirtableIntegrationComponent {
 
   protected readonly isBusy = computed(
     () =>
+      this.loadingAuthCheck() ||
       this.loadingBases() ||
       this.loadingTables() ||
       this.syncingEntity() ||
@@ -120,6 +124,8 @@ export class AirtableIntegrationComponent {
   };
 
   private gridApi?: GridApi;
+  private initialBasesLoadTriggered = false;
+  private pendingConnectedToast = false;
   private readonly revisionHistoryCache = new Map<
     string,
     RevisionHistoryEntry[]
@@ -134,21 +140,42 @@ export class AirtableIntegrationComponent {
 
     this.route.queryParamMap.subscribe(params => {
       if (params.get('connected') === 'true') {
-        this.isConnected.set(true);
-        this.showMessage('Airtable connected. Load bases to continue.');
-        this.loadBases();
+        this.pendingConnectedToast = true;
       }
     });
   }
 
   private refreshConnectionStatus(): void {
-    this.api.getAuthenticatedUser().subscribe({
-      next: () => {
-        this.isConnected.set(true);
-        this.loadBases();
-      },
-      error: () => this.isConnected.set(false),
-    });
+    this.loadingAuthCheck.set(true);
+    this.api
+      .getAuthenticatedUser()
+      .pipe(finalize(() => this.loadingAuthCheck.set(false)))
+      .subscribe({
+        next: () => {
+          this.isConnected.set(true);
+
+          if (this.pendingConnectedToast) {
+            this.showMessage('Airtable connected. Load bases to continue.');
+            this.pendingConnectedToast = false;
+          }
+
+          this.triggerInitialBasesLoad();
+        },
+        error: error => {
+          this.isConnected.set(false);
+          this.pendingConnectedToast = false;
+          this.showApiErrorMessage(error, 'Unable to check Airtable session.');
+        },
+      });
+  }
+
+  private triggerInitialBasesLoad(): void {
+    if (this.initialBasesLoadTriggered) {
+      return;
+    }
+
+    this.initialBasesLoadTriggered = true;
+    this.loadBases();
   }
 
   protected disconnectAirtable(): void {
@@ -163,6 +190,7 @@ export class AirtableIntegrationComponent {
         this.searchKeyword.set('');
         this.browserSessionId.set('');
         this.mfaCode.set('');
+        this.initialBasesLoadTriggered = false;
         this.automationLogs.set([]);
         this.cookieStatus.set('unknown');
         this.cookieMessage.set('Cookies not validated yet.');
@@ -173,7 +201,11 @@ export class AirtableIntegrationComponent {
         this.updateGridData([], this.gridColumnDefs());
         this.showMessage('Disconnected from Airtable session.');
       },
-      error: () => this.showMessage('Failed to disconnect Airtable session.'),
+      error: error =>
+        this.showApiErrorMessage(
+          error,
+          'Failed to disconnect Airtable session.',
+        ),
     });
   }
 
@@ -232,9 +264,12 @@ export class AirtableIntegrationComponent {
         this.selectedRowRevisions.set(result.revisions);
         this.revisionHistoryCache.set(recordId, result.revisions);
       },
-      error: () => {
+      error: error => {
         this.selectedRowRevisions.set([]);
-        this.showMessage('Failed to load revision history for this row.');
+        this.showApiErrorMessage(
+          error,
+          'Failed to load revision history for this row.',
+        );
       },
       complete: () => this.loadingRowDetails.set(false),
     });
@@ -300,7 +335,7 @@ export class AirtableIntegrationComponent {
         const details = this.extractErrorDetails(error);
         this.appendAutomationLogs(details.progress);
         this.appendAutomationLog(`Error: ${details.message}`);
-        this.showMessage(details.message);
+        this.showApiErrorMessage(error, details.message);
       },
       complete: () => this.startingBrowserLogin.set(false),
     });
@@ -339,7 +374,7 @@ export class AirtableIntegrationComponent {
         const details = this.extractErrorDetails(error);
         this.appendAutomationLogs(details.progress);
         this.appendAutomationLog(`Error: ${details.message}`);
-        this.showMessage(details.message);
+        this.showApiErrorMessage(error, details.message);
       },
       complete: () => this.submittingMfa.set(false),
     });
@@ -369,7 +404,7 @@ export class AirtableIntegrationComponent {
         this.cookieMessage.set(details.message);
         this.appendAutomationLogs(details.progress);
         this.appendAutomationLog(`Validate cookies error: ${details.message}`);
-        this.showMessage(details.message);
+        this.showApiErrorMessage(error, details.message);
       },
       complete: () => this.validatingCookies.set(false),
     });
@@ -407,46 +442,56 @@ export class AirtableIntegrationComponent {
           `Revision sync complete. Records ${result.recordsProcessed}, fetched ${result.fetched}, inserted ${result.inserted}, updated ${result.updated}.`,
         );
       },
-      error: () => {
+      error: error => {
         this.appendAutomationLog(
           'Revision sync failed. Validate cookies and retry.',
         );
-        this.showMessage('Revision sync failed. Validate cookies and retry.');
+        this.showApiErrorMessage(
+          error,
+          'Revision sync failed. Validate cookies and retry.',
+        );
       },
       complete: () => this.syncingRevisions.set(false),
     });
   }
 
   protected loadBases(): void {
+    if (this.loadingBases()) {
+      return;
+    }
+
     this.loadingBases.set(true);
-    this.api.syncBases().subscribe({
-      next: result => {
-        this.bases.set(result.bases);
-        this.tables.set([]);
-        this.selectedBaseId.set('');
-        this.selectedEntityId.set('');
-        this.selectedEntityName.set('');
-        this.revisionHistoryCache.clear();
-        this.rowDetailsOpen.set(false);
-        this.selectedRowData.set(null);
-        this.selectedRowRevisions.set([]);
-        this.updateGridData([], this.gridColumnDefs());
+    this.api
+      .syncBases()
+      .pipe(finalize(() => this.loadingBases.set(false)))
+      .subscribe({
+        next: result => {
+          this.bases.set(result.bases);
+          this.tables.set([]);
+          this.selectedBaseId.set('');
+          this.selectedEntityId.set('');
+          this.selectedEntityName.set('');
+          this.revisionHistoryCache.clear();
+          this.rowDetailsOpen.set(false);
+          this.selectedRowData.set(null);
+          this.selectedRowRevisions.set([]);
+          this.updateGridData([], this.gridColumnDefs());
 
-        const firstBase = result.bases[0];
-        if (firstBase) {
-          this.selectedBaseId.set(firstBase.id);
-          this.loadTables();
-        }
+          const firstBase = result.bases[0];
+          if (firstBase) {
+            this.selectedBaseId.set(firstBase.id);
+            this.loadTables();
+          }
 
-        this.showMessage(
-          firstBase
-            ? `Loaded ${result.count} bases. Selected ${firstBase.name}.`
-            : 'No bases available for this Airtable account.',
-        );
-      },
-      error: () => this.showMessage('Failed to load bases.'),
-      complete: () => this.loadingBases.set(false),
-    });
+          this.showMessage(
+            firstBase
+              ? `Loaded ${result.count} bases. Selected ${firstBase.name}.`
+              : 'No bases available for this Airtable account.',
+          );
+        },
+        error: error =>
+          this.showApiErrorMessage(error, 'Failed to load bases.'),
+      });
   }
 
   protected loadTables(): void {
@@ -475,7 +520,7 @@ export class AirtableIntegrationComponent {
             : 'No entities found in selected base.',
         );
       },
-      error: () => this.showMessage('Failed to load tables.'),
+      error: error => this.showApiErrorMessage(error, 'Failed to load tables.'),
       complete: () => this.loadingTables.set(false),
     });
   }
@@ -509,7 +554,7 @@ export class AirtableIntegrationComponent {
 
         this.loadEntityData();
       },
-      error: () => this.showMessage('Entity sync failed.'),
+      error: error => this.showApiErrorMessage(error, 'Entity sync failed.'),
       complete: () => this.syncingEntity.set(false),
     });
   }
@@ -530,7 +575,8 @@ export class AirtableIntegrationComponent {
       next: result => {
         this.applyCollectionData(result.fields, result.rows, result.count);
       },
-      error: () => this.showMessage('Failed to load collection data.'),
+      error: error =>
+        this.showApiErrorMessage(error, 'Failed to load collection data.'),
       complete: () => this.loadingEntityData.set(false),
     });
   }
@@ -771,6 +817,22 @@ export class AirtableIntegrationComponent {
 
   private showMessage(message: string): void {
     this.snackBar.open(message, 'Close', { duration: 3000 });
+  }
+
+  private showApiErrorMessage(error: unknown, fallback: string): void {
+    if (this.isUnauthenticatedError(error)) {
+      this.showMessage('Please connect to Airtable.');
+      return;
+    }
+
+    this.showMessage(fallback);
+  }
+
+  private isUnauthenticatedError(error: unknown): boolean {
+    return (
+      error instanceof HttpErrorResponse &&
+      (error.status === 401 || error.status === 403)
+    );
   }
 
   private appendAutomationLog(message: string): void {
