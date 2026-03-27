@@ -80,7 +80,7 @@
             </mat-form-field>
 
             <mat-form-field appearance="fill">
-                <mat-label>MFA Code</mat-label>
+                <mat-label>MFA Code (only if prompted)</mat-label>
                 <input matInput [disabled]="isBusy()" [ngModel]="mfaCode()" (ngModelChange)="mfaCode.set($event)" />
             </mat-form-field>
 

@@ -23,8 +23,10 @@ export type AuthUser = {
 };
 
 export type BrowserLoginStartResponse = {
-  sessionId: string;
-  requiresMfa: true;
+  sessionId: string | null;
+  requiresMfa: boolean;
+  cookieCount: number;
+  message: string;
 };
 
 export type BrowserMfaSubmitResponse = {

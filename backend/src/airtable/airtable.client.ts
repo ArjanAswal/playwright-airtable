@@ -138,12 +138,17 @@ export class AirtableClient {
           headers: {
             Cookie: cookieHeader,
           },
+          maxRedirects: 0,
           validateStatus: status => status >= 200 && status < 500,
         },
       ),
     );
 
-    if (response.status === 401 || response.status === 403) {
+    if (
+      response.status === 401 ||
+      response.status === 403 ||
+      response.status === 302
+    ) {
       throw new Error('Stored Airtable cookies are invalid or expired.');
     }
 

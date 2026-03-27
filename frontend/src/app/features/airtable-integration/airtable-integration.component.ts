@@ -175,10 +175,22 @@ export class AirtableIntegrationComponent {
     this.startingBrowserLogin.set(true);
     this.api.startBrowserLogin(email, password).subscribe({
       next: result => {
-        this.browserSessionId.set(result.sessionId);
+        this.browserSessionId.set(result.sessionId ?? '');
         this.cookieStatus.set('unknown');
-        this.cookieMessage.set('MFA required. Enter code to capture cookies.');
-        this.showMessage('Browser login initialized. Submit MFA code next.');
+
+        if (result.requiresMfa) {
+          this.cookieMessage.set(
+            result.message || 'MFA required. Enter code to capture cookies.',
+          );
+          this.showMessage('MFA challenge detected. Submit MFA code next.');
+          return;
+        }
+
+        this.cookieMessage.set(
+          result.message ||
+            `Cookies captured (${result.cookieCount}). Validate before revision sync.`,
+        );
+        this.showMessage('Login completed and cookies captured.');
       },
       error: () =>
         this.showMessage('Unable to start browser login. Check credentials.'),
@@ -190,7 +202,9 @@ export class AirtableIntegrationComponent {
     const sessionId = this.browserSessionId();
     const mfaCode = this.mfaCode().trim();
     if (!sessionId) {
-      this.showMessage('Start browser login before submitting MFA.');
+      this.showMessage(
+        'No pending MFA challenge. Start browser login only if Airtable asks for OTP.',
+      );
       return;
     }
     if (!mfaCode) {
