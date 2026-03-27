@@ -37,6 +37,13 @@
 - `POST /api/sync/tickets` with `{ baseId, tableIdOrName }`
 - `POST /api/sync/users` with `{ baseId }`
 
+## Explorer behavior
+- `Refresh Bases` now auto-selects the first base and then auto-selects the first entity.
+- Rows are fetched automatically after entity selection, so there is no separate load-rows step.
+- `Sync` now returns the latest normalized rows from Mongo after upsert and updates the grid immediately.
+- Clicking a row opens a modal with complete row data and revision history.
+- In the row modal, `Attachment Summary` is hidden and object values are shown in readable key/value lines.
+
 ## Notes
 - Airtable records use offset-based pagination until no offset is returned.
 - Ticket/User records are upserted into `airtable_pages` collection.
