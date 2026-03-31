@@ -1,39 +1,14 @@
 import { AirtableIntegrationModel } from '../db/models/airtable-integration.model.js';
 import { decrypt, encrypt } from './crypto.js';
 
-export async function saveBrowserLoginCredentials(
-  userId: string,
-  email: string,
-  password: string,
-): Promise<void> {
+export async function clearBrowserLoginData(userId: string): Promise<void> {
   await AirtableIntegrationModel.updateOne(
     { userId },
     {
-      $set: {
-        userId,
-        browserLoginEmail: encrypt(email),
-        browserLoginPassword: encrypt(password),
-      },
+      $unset: { revisionCookieHeader: '' },
+      $set: { revisionCookieIsValid: false },
     },
-    { upsert: true },
   );
-}
-
-export async function getBrowserLoginCredentials(
-  userId: string,
-): Promise<{ email: string; password: string } | null> {
-  const doc = await AirtableIntegrationModel.findOne({ userId })
-    .select('browserLoginEmail browserLoginPassword')
-    .lean<{ browserLoginEmail?: string; browserLoginPassword?: string }>();
-
-  if (!doc?.browserLoginEmail || !doc?.browserLoginPassword) {
-    return null;
-  }
-
-  return {
-    email: decrypt(doc.browserLoginEmail),
-    password: decrypt(doc.browserLoginPassword),
-  };
 }
 
 export async function saveRevisionCookieHeader(

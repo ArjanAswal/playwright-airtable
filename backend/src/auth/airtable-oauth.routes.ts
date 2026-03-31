@@ -11,7 +11,7 @@ import {
   startBrowserLogin,
   submitMfaCodeAndCaptureCookies,
 } from './airtable-browser-automation.service.js';
-import { saveBrowserLoginCredentials } from './revision-cookie.store.js';
+import { clearBrowserLoginData } from './revision-cookie.store.js';
 
 export const airtableAuthRouter = Router();
 
@@ -30,7 +30,6 @@ airtableAuthRouter.post('/browser/start', async (req, res) => {
       return;
     }
 
-    await saveBrowserLoginCredentials(userId, email, password);
     const result = await startBrowserLogin(userId, email, password);
     res.json(result);
   } catch (error) {
@@ -80,7 +79,11 @@ airtableAuthRouter.post('/browser/mfa', async (req, res) => {
   }
 });
 
-airtableAuthRouter.post('/disconnect', (_req, res) => {
+airtableAuthRouter.post('/disconnect', async (req, res) => {
+  const userId = req.auth?.userId;
+  if (userId) {
+    await clearBrowserLoginData(userId);
+  }
   clearAuthCookie(res);
   res.json({ ok: true });
 });
