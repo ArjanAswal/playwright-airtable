@@ -1,0 +1,71 @@
+@import 'tailwindcss';
+@import 'ag-grid-community/styles/ag-grid.css';
+@import 'ag-grid-community/styles/ag-theme-quartz.css';
+
+@theme {
+  --font-sans: 'Inter', 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  --color-surface: #f8f6ef;
+  --color-surface-alt: #ece9df;
+  --color-card: #ffffff;
+  --color-card-muted: #f8f9fb;
+  --color-border: #e2e7f0;
+  --color-border-strong: #cfd6e2;
+  --color-text: #1a1a2e;
+  --color-text-muted: #596273;
+  --color-text-dim: #6a7486;
+  --color-accent: #3b5bdb;
+  --color-accent-hover: #364fc7;
+  --color-danger: #e03131;
+  --color-danger-hover: #c92a2a;
+  --color-success: #2f9e44;
+  --color-pill-bg: #dbeafe;
+  --color-pill-text: #1e40af;
+}
+
+html,
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  background: radial-gradient(circle at 10% 20%,
+      var(--color-surface) 0%,
+      var(--color-surface-alt) 70%);
+  min-height: 100vh;
+  color: var(--color-text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Snackbar overrides (global Angular Material overlay) */
+.mat-mdc-snack-bar-container .mdc-snackbar__surface {
+  background: #1e293b !important;
+  color: #f1f5f9 !important;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.mat-mdc-snack-bar-container .mat-mdc-button {
+  color: #93c5fd !important;
+}
+
+/* Animations */
+@keyframes slide {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(400%);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

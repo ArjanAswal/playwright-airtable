@@ -6,6 +6,7 @@ import {
   buildAuthorizationUrl,
   exchangeCodeForToken,
 } from './airtable-oauth.service.js';
+import { getTokenSet } from './airtable-token.store.js';
 import {
   BrowserAutomationError,
   startBrowserLogin,
@@ -96,10 +97,16 @@ airtableAuthRouter.get('/start', (req, res) => {
   res.redirect(authUrl);
 });
 
-airtableAuthRouter.get('/me', (req, res) => {
+airtableAuthRouter.get('/me', async (req, res) => {
   const userId = req.auth?.userId;
   if (!userId) {
     res.status(401).json({ error: 'Unauthenticated request.' });
+    return;
+  }
+
+  const tokenSet = await getTokenSet(userId);
+  if (!tokenSet) {
+    res.status(401).json({ error: 'No active Airtable connection.' });
     return;
   }
 

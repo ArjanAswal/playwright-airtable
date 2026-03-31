@@ -1,189 +1,301 @@
-<section class="page">
-    <mat-card class="shell">
-        <ng-container *ngIf="isBusy()">
-            <mat-progress-bar mode="indeterminate"></mat-progress-bar>
-        </ng-container>
+<section class="mx-auto max-w-[1520px] px-4 py-3 font-sans">
+    <div class="rounded-2xl border border-border bg-card shadow-sm">
 
-        <div class="topbar">
-            <div>
-                <h1>Raw Data Explorer</h1>
-                <p>Browse synced Airtable collections with dynamic columns and global search.</p>
-            </div>
+        <!-- Progress bar -->
+        @if (isBusy()) {
+        <div class="h-1 w-full overflow-hidden rounded-t-2xl bg-accent/20">
+            <div class="h-full w-1/3 animate-[slide_1s_ease-in-out_infinite] rounded-full bg-accent"></div>
+        </div>
+        }
 
-            <div class="topbar-actions">
-                <button mat-flat-button [color]="isConnected() ? 'warn' : 'primary'" [disabled]="isBusy()"
-                    (click)="toggleConnection()">
+        <div class="space-y-5 p-5">
+            <!-- Top bar -->
+            <div class="flex items-start justify-between gap-4">
+                <div>
+                    <h1 class="text-xl font-bold tracking-tight text-text">Raw Data Explorer</h1>
+                    <p class="mt-1 text-[0.8rem] leading-relaxed text-text-muted">
+                        Browse synced Airtable collections with dynamic columns and global search.
+                    </p>
+                </div>
+                <button [disabled]="isBusy()" (click)="toggleConnection()" class="shrink-0 rounded-lg px-5 py-2 text-sm font-semibold shadow-sm transition-all
+                   disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none
+                   focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" [ngClass]="isConnected()
+                     ? 'bg-danger text-white hover:bg-danger-hover active:scale-[0.97]'
+                     : 'bg-accent text-white hover:bg-accent-hover active:scale-[0.97]'">
                     {{ isConnected() ? 'Disconnect' : 'Connect' }}
                 </button>
             </div>
-        </div>
 
-        <div class="toolbar">
-            <mat-form-field appearance="fill">
-                <mat-label>Active Integration</mat-label>
-                <mat-select [ngModel]="activeIntegration()" (ngModelChange)="activeIntegration.set($event)">
-                    <mat-option value="airtable">Airtable</mat-option>
-                </mat-select>
-            </mat-form-field>
+            <!-- Toolbar -->
+            <div class="grid grid-cols-[170px_1fr_1fr_1fr] items-end gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+                <!-- Integration select -->
+                <label class="space-y-1">
+                    <span class="block text-xs font-semibold text-text-muted">Integration</span>
+                    <select [ngModel]="activeIntegration()" (ngModelChange)="activeIntegration.set($event)" class="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-text shadow-sm transition-colors
+                       focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none">
+                        <option value="airtable">Airtable</option>
+                    </select>
+                </label>
 
-            <mat-form-field appearance="fill">
-                <mat-label>Project (Base)</mat-label>
-                <mat-select [disabled]="isBusy()" [ngModel]="selectedBaseId()"
-                    (ngModelChange)="selectedBaseId.set($event); onBaseChanged()">
-                    @for (base of bases(); track base.id) {
-                    <mat-option [value]="base.id">{{ base.name }}</mat-option>
-                    }
-                </mat-select>
-            </mat-form-field>
+                <!-- Base select -->
+                <label class="space-y-1">
+                    <span class="block text-xs font-semibold text-text-muted">Project (Base)</span>
+                    <select [disabled]="isBusy()" [ngModel]="selectedBaseId()"
+                        (ngModelChange)="selectedBaseId.set($event); onBaseChanged()" class="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-text shadow-sm transition-colors
+                       focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
+                       disabled:bg-gray-50 disabled:text-text-dim disabled:cursor-not-allowed">
+                        <option value="" disabled>Select a base</option>
+                        @for (base of bases(); track base.id) {
+                        <option [value]="base.id">{{ base.name }}</option>
+                        }
+                    </select>
+                </label>
 
-            <mat-form-field appearance="fill">
-                <mat-label>Entity</mat-label>
-                <mat-select [disabled]="isBusy()" [ngModel]="selectedEntityId()"
-                    (ngModelChange)="onEntityChanged($event)">
-                    @for (table of tables(); track table.id) {
-                    <mat-option [value]="table.id">{{ table.name }}</mat-option>
-                    }
-                </mat-select>
-            </mat-form-field>
+                <!-- Entity select -->
+                <label class="space-y-1">
+                    <span class="block text-xs font-semibold text-text-muted">Entity</span>
+                    <select [disabled]="isBusy()" [ngModel]="selectedEntityId()"
+                        (ngModelChange)="onEntityChanged($event)" class="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-text shadow-sm transition-colors
+                       focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
+                       disabled:bg-gray-50 disabled:text-text-dim disabled:cursor-not-allowed">
+                        <option value="" disabled>Select an entity</option>
+                        @for (table of tables(); track table.id) {
+                        <option [value]="table.id">{{ table.name }}</option>
+                        }
+                    </select>
+                </label>
 
-            <mat-form-field appearance="fill">
-                <mat-label>Search</mat-label>
-                <input matInput [disabled]="isBusy()" [ngModel]="searchKeyword()"
-                    (ngModelChange)="searchKeyword.set($event)" placeholder="keyword across all columns" />
-                <mat-icon matSuffix>search</mat-icon>
-            </mat-form-field>
-
-            <div class="toolbar-actions">
-                <button mat-stroked-button [disabled]="isBusy()" (click)="loadBases()">Refresh Bases</button>
-                <button mat-raised-button color="primary" [disabled]="!canSyncEntity() || isBusy()"
-                    (click)="syncSelectedEntity()">
-                    Sync
-                </button>
-            </div>
-        </div>
-
-        <div class="automation-panel">
-            <div class="automation-login-row">
-                <mat-form-field appearance="fill" class="compact-field">
-                    <mat-label>Airtable Login Email</mat-label>
-                    <input matInput [disabled]="isBusy()" [ngModel]="loginEmail()"
-                        (ngModelChange)="loginEmail.set($event)" />
-                </mat-form-field>
-
-                <mat-form-field appearance="fill" class="compact-field">
-                    <mat-label>Airtable Login Password</mat-label>
-                    <input matInput type="password" [disabled]="isBusy()" [ngModel]="loginPassword()"
-                        (ngModelChange)="loginPassword.set($event)" />
-                </mat-form-field>
-
-                <mat-form-field appearance="fill" class="compact-field">
-                    <mat-label>MFA Code (only if prompted)</mat-label>
-                    <input matInput [disabled]="isBusy()" [ngModel]="mfaCode()" (ngModelChange)="mfaCode.set($event)" />
-                </mat-form-field>
-
-                <button mat-stroked-button [disabled]="isBusy()" (click)="startBrowserLogin()">
-                    Start Browser Login
-                </button>
+                <!-- Search -->
+                <label class="space-y-1">
+                    <span class="block text-xs font-semibold text-text-muted">Search</span>
+                    <div class="relative">
+                        <input type="text" [disabled]="isBusy()" [ngModel]="searchKeyword()"
+                            (ngModelChange)="searchKeyword.set($event)" placeholder="Filter across all columns" class="w-full rounded-lg border border-border bg-white py-2 pl-3 pr-9 text-sm text-text shadow-sm transition-colors
+                         placeholder:text-text-dim
+                         focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
+                         disabled:bg-gray-50 disabled:text-text-dim disabled:cursor-not-allowed" />
+                        <svg class="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-dim"
+                            fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <circle cx="11" cy="11" r="8" />
+                            <path d="m21 21-4.3-4.3" stroke-linecap="round" />
+                        </svg>
+                    </div>
+                </label>
             </div>
 
-            <div class="automation-actions">
-                <button mat-raised-button color="primary" [disabled]="isBusy() || !browserSessionId()"
-                    (click)="submitMfaCode()">
-                    Submit MFA
+            <!-- Action buttons row -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <button [disabled]="isBusy()" (click)="loadBases()" class="rounded-lg border border-border bg-white px-4 py-2 text-sm font-medium text-text shadow-sm transition-all
+                     hover:bg-card-muted active:scale-[0.97]
+                     disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none
+                     focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+                    Refresh Bases
                 </button>
-                <button mat-stroked-button [disabled]="isBusy()" (click)="validateRevisionCookies()">
-                    Validate Cookies
-                </button>
-                <button mat-raised-button color="accent" [disabled]="isBusy() || !canSyncEntity()"
-                    (click)="syncRevisionHistory()">
-                    Sync Revisions
+                <button [disabled]="!canSyncEntity() || isBusy()" (click)="syncSelectedEntity()" class="rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-white shadow-sm transition-all
+                     hover:bg-accent-hover active:scale-[0.97]
+                     disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none
+                     focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+                    Sync Entity
                 </button>
             </div>
-        </div>
 
-        <div class="grid-meta">
-            <span>Rows: {{ displayedRowCount() }}</span>
-            <span>{{ isConnected() ? 'Connected' : 'Disconnected' }}</span>
-            <span>Cookies: {{ cookieStatus() }}</span>
-            <span>{{ cookieMessage() }}</span>
-        </div>
-
-        <div class="automation-log">
-            <div class="automation-log-title">Automation Updates</div>
-            @if (automationLogs().length === 0) {
-            <div class="automation-log-empty">No updates yet.</div>
-            } @else {
-            <ul>
-                @for (entry of automationLogs(); track entry) {
-                <li>{{ entry }}</li>
-                }
-            </ul>
-            }
-        </div>
-
-        <ag-grid-angular class="ag-theme-quartz data-grid" [columnDefs]="gridColumnDefs()"
-            [defaultColDef]="defaultColDef" [rowData]="rowData()" [quickFilterText]="searchKeyword()"
-            (gridReady)="onGridReady($event)" (rowClicked)="onRowClicked($event)" />
-
-        @if (rowDetailsOpen()) {
-        <div class="row-details-backdrop" (click)="closeRowDetails()">
-            <div class="row-details-modal" (click)="$event.stopPropagation()">
-                <div class="row-details-header">
-                    <h2>Row Details</h2>
-                    <button mat-stroked-button (click)="closeRowDetails()">Close</button>
+            <!-- Browser automation panel -->
+            <details class="group rounded-xl border border-border bg-card-muted">
+                <summary class="flex cursor-pointer items-center gap-2 px-4 py-3 text-sm font-semibold text-text select-none
+                    hover:bg-white/60 rounded-xl transition-colors">
+                    <svg class="h-4 w-4 text-text-dim transition-transform group-open:rotate-90" fill="none"
+                        stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    Browser Automation
+                </summary>
+                <div class="space-y-3 px-4 pb-4 pt-1">
+                    <div class="grid grid-cols-[1fr_1fr_1fr] items-end gap-3 max-md:grid-cols-1">
+                        <label class="space-y-1">
+                            <span class="block text-xs font-semibold text-text-muted">Airtable Email</span>
+                            <input type="email" [disabled]="isBusy()" [ngModel]="loginEmail()"
+                                (ngModelChange)="loginEmail.set($event)" class="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-text shadow-sm
+                           focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
+                           disabled:bg-gray-50 disabled:cursor-not-allowed" />
+                        </label>
+                        <label class="space-y-1">
+                            <span class="block text-xs font-semibold text-text-muted">Password</span>
+                            <input type="password" [disabled]="isBusy()" [ngModel]="loginPassword()"
+                                (ngModelChange)="loginPassword.set($event)" class="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-text shadow-sm
+                           focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
+                           disabled:bg-gray-50 disabled:cursor-not-allowed" />
+                        </label>
+                        <label class="space-y-1">
+                            <span class="block text-xs font-semibold text-text-muted">MFA Code</span>
+                            <input type="text" [disabled]="isBusy()" [ngModel]="mfaCode()"
+                                (ngModelChange)="mfaCode.set($event)" placeholder="Only if prompted" class="w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-text shadow-sm placeholder:text-text-dim
+                           focus:border-accent focus:ring-2 focus:ring-accent/30 focus:outline-none
+                           disabled:bg-gray-50 disabled:cursor-not-allowed" />
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button [disabled]="isBusy()" (click)="startBrowserLogin()" class="rounded-lg border border-border bg-white px-4 py-2 text-sm font-medium text-text shadow-sm transition-all
+                         hover:bg-card-muted active:scale-[0.97]
+                         disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none">
+                            Start Browser Login
+                        </button>
+                        <button [disabled]="isBusy() || !browserSessionId()" (click)="submitMfaCode()" class="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all
+                         hover:bg-accent-hover active:scale-[0.97]
+                         disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none">
+                            Submit MFA
+                        </button>
+                        <button [disabled]="isBusy()" (click)="validateRevisionCookies()" class="rounded-lg border border-border bg-white px-4 py-2 text-sm font-medium text-text shadow-sm transition-all
+                         hover:bg-card-muted active:scale-[0.97]
+                         disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none">
+                            Validate Cookies
+                        </button>
+                        <button [disabled]="isBusy() || !canSyncEntity()" (click)="syncRevisionHistory()" class="rounded-lg bg-success px-4 py-2 text-sm font-semibold text-white shadow-sm transition-all
+                         hover:brightness-110 active:scale-[0.97]
+                         disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none">
+                            Sync Revisions
+                        </button>
+                    </div>
                 </div>
+            </details>
 
-                <div class="row-details-columns">
-                    <section class="row-details-section">
-                        <h3>Complete Row Data</h3>
-                        @if (selectedRowData(); as row) {
-                        <div class="row-kv-list">
-                            @for (entry of getRowDetailEntries(); track entry.key) {
-                            <div class="row-kv-item">
-                                <div class="row-kv-key">{{ entry.key }}</div>
-                                <div class="row-kv-value">
-                                    @for (line of entry.lines; track line) {
-                                    <div>{{ line }}</div>
-                                    }
-                                </div>
+            <!-- Status bar -->
+            <div class="flex items-center justify-between rounded-lg bg-card-muted px-4 py-2 text-xs text-text-muted">
+                <span class="font-medium">Rows: <span class="text-text">{{ displayedRowCount() }}</span></span>
+                <span class="flex items-center gap-1.5">
+                    <span class="inline-block h-2 w-2 rounded-full"
+                        [ngClass]="isConnected() ? 'bg-success' : 'bg-red-400'"></span>
+                    {{ isConnected() ? 'Connected' : 'Disconnected' }}
+                </span>
+                <span>Cookies:
+                    <span class="font-semibold"
+                        [ngClass]="{'text-success': cookieStatus() === 'valid', 'text-danger': cookieStatus() === 'invalid', 'text-text-dim': cookieStatus() === 'unknown'}">
+                        {{ cookieStatus() }}
+                    </span>
+                </span>
+                <span class="hidden truncate max-w-[340px] sm:inline">{{ cookieMessage() }}</span>
+            </div>
+
+            <!-- Automation log -->
+            <details class="group rounded-xl border border-border bg-card-muted text-sm">
+                <summary class="flex cursor-pointer items-center gap-2 px-4 py-2.5 font-semibold text-text select-none
+                    hover:bg-white/60 rounded-xl transition-colors">
+                    <svg class="h-4 w-4 text-text-dim transition-transform group-open:rotate-90" fill="none"
+                        stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    Automation Log
+                    @if (automationLogs().length) {
+                    <span class="rounded-full bg-accent/10 px-2 py-0.5 text-[0.7rem] font-bold text-accent">
+                        {{ automationLogs().length }}
+                    </span>
+                    }
+                </summary>
+                <div class="px-4 pb-3">
+                    @if (automationLogs().length === 0) {
+                    <p class="text-xs text-text-dim">No updates yet.</p>
+                    } @else {
+                    <ul class="mt-1 max-h-32 list-none space-y-1 overflow-auto text-xs">
+                        @for (entry of automationLogs(); track entry) {
+                        <li class="rounded-md bg-white/70 px-2.5 py-1.5 font-mono text-text-muted">{{ entry }}</li>
+                        }
+                    </ul>
+                    }
+                </div>
+            </details>
+
+            <!-- Data grid -->
+            <ag-grid-angular class="ag-theme-quartz w-full rounded-xl border border-border-strong overflow-hidden"
+                [style.height]="'calc(100vh - 380px)'" [style.min-height]="'450px'" [columnDefs]="gridColumnDefs()"
+                [defaultColDef]="defaultColDef" [rowData]="rowData()" [quickFilterText]="searchKeyword()"
+                [theme]="'legacy'" (gridReady)="onGridReady($event)" (rowClicked)="onRowClicked($event)" />
+        </div>
+    </div>
+
+    <!-- Row details modal -->
+    @if (rowDetailsOpen()) {
+    <div class="fixed inset-0 z-[2000] grid place-items-center bg-black/50 p-4 backdrop-blur-sm"
+        (click)="closeRowDetails()">
+        <div class="w-full max-w-5xl max-h-[90vh] overflow-auto rounded-2xl border border-border bg-card p-6 shadow-2xl animate-[fadeIn_0.15s_ease-out]"
+            (click)="$event.stopPropagation()">
+
+            <div class="mb-5 flex items-center justify-between gap-4">
+                <h2 class="text-lg font-bold tracking-tight text-text">Row Details</h2>
+                <button (click)="closeRowDetails()" class="rounded-lg border border-border bg-white px-4 py-1.5 text-sm font-medium text-text shadow-sm transition-all
+                     hover:bg-card-muted active:scale-[0.97]">
+                    Close
+                </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-5 max-md:grid-cols-1">
+                <!-- Row data -->
+                <section class="space-y-3">
+                    <h3 class="text-sm font-bold text-text">Complete Row Data</h3>
+                    @if (selectedRowData(); as row) {
+                    <div class="space-y-2">
+                        @for (entry of getRowDetailEntries(); track entry.key) {
+                        <div class="rounded-lg border border-border bg-card-muted p-3">
+                            <div class="mb-1 text-[0.7rem] font-bold tracking-wider text-text-dim">{{
+                                entry.key }}</div>
+                            <div class="text-sm leading-relaxed text-text">
+                                @for (line of entry.lines; track line) {
+                                <div class="break-words">{{ line }}</div>
+                                }
                             </div>
-                            }
                         </div>
                         }
-                    </section>
+                    </div>
+                    }
+                </section>
 
-                    <section class="row-details-section">
-                        <h3>Revision History</h3>
+                <!-- Revision history -->
+                <section class="space-y-3">
+                    <h3 class="text-sm font-bold text-text">Revision History</h3>
 
-                        @if (loadingRowDetails()) {
-                        <div class="row-details-empty">Loading revision history...</div>
-                        } @else if (selectedRowRevisions().length === 0) {
-                        <div class="row-details-empty">No tracked status/assignee revisions found.</div>
-                        } @else {
-                        <div class="revision-list">
-                            @for (revision of selectedRowRevisions(); track revision.uuid + '-' + revision.columnType) {
-                            <article class="revision-item">
-                                <div class="revision-meta">
-                                    <span class="revision-pill">{{ revision.columnType }}</span>
-                                    <span>{{ revision.createdDate | date:'medium' }}</span>
-                                </div>
-                                <div class="revision-change">
-                                    <span class="old-value">{{ revision.oldValue || 'empty' }}</span>
-                                    <span class="arrow">→</span>
-                                    <span class="new-value">{{ revision.newValue || 'empty' }}</span>
-                                </div>
-                                <div class="revision-sub">
-                                    <span>Author: {{ revision.authoredBy || 'unknown' }}</span>
-                                    <span>ID: {{ revision.uuid }}</span>
-                                </div>
-                            </article>
-                            }
-                        </div>
+                    @if (loadingRowDetails()) {
+                    <div class="flex items-center gap-2 text-sm text-text-dim">
+                        <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4">
+                            </circle>
+                            <path class="opacity-75" fill="currentColor"
+                                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                        </svg>
+                        Loading revision history...
+                    </div>
+                    } @else if (selectedRowRevisions().length === 0) {
+                    <p class="text-sm text-text-dim">No tracked status/assignee revisions found.</p>
+                    } @else {
+                    <div class="space-y-2">
+                        @for (revision of selectedRowRevisions(); track revision.uuid + '-' + revision.columnType) {
+                        <article class="rounded-lg border border-border bg-card-muted p-3">
+                            <div class="mb-1.5 flex items-center gap-2 text-xs text-text-muted">
+                                <span
+                                    class="inline-flex items-center rounded-full bg-pill-bg px-2.5 py-0.5 text-[0.7rem] font-bold text-pill-text">
+                                    {{ revision.columnType }}
+                                </span>
+                                <span>{{ revision.createdDate | date:'medium' }}</span>
+                            </div>
+                            <div class="mb-1.5 flex items-center gap-2 text-sm">
+                                <span
+                                    class="inline-flex items-center rounded-md bg-danger/10 px-2 py-0.5 text-xs font-semibold text-danger">
+                                    {{ revision.oldValue || 'empty' }}
+                                </span>
+                                <span class="text-text-dim">→</span>
+                                <span
+                                    class="inline-flex items-center rounded-md bg-success/10 px-2 py-0.5 text-xs font-semibold text-success">
+                                    {{ revision.newValue || 'empty' }}
+                                </span>
+                            </div>
+                            <div class="flex justify-between gap-2 text-[0.7rem] text-text-dim">
+                                <span>Author: {{ revision.authoredBy || 'unknown' }}</span>
+                                <span class="truncate">{{ revision.uuid }}</span>
+                            </div>
+                        </article>
                         }
-                    </section>
-                </div>
+                    </div>
+                    }
+                </section>
             </div>
         </div>
-        }
-    </mat-card>
+    </div>
+    }
 </section>
