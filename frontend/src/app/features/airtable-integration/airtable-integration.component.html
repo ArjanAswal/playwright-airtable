@@ -269,9 +269,39 @@
                         </svg>
                         Loading revision history...
                     </div>
-                    } @else if (selectedRowRevisions().length === 0) {
-                    <p class="text-sm text-text-dim">No tracked status/assignee revisions found.</p>
+                    } @else if (selectedRowRevisions().length === 0 && selectedRowComments().length === 0) {
+                    <p class="text-sm text-text-dim">No revisions or comments found.</p>
                     } @else {
+
+                    <!-- Comments -->
+                    @if (selectedRowComments().length > 0) {
+                    <h4 class="text-xs font-bold text-text-muted mt-1">Comments ({{ selectedRowComments().length }})
+                    </h4>
+                    <div class="space-y-2">
+                        @for (comment of selectedRowComments(); track comment.commentId) {
+                        <article class="rounded-lg border border-border bg-card-muted p-3">
+                            <div class="mb-1.5 flex items-center gap-2 text-xs text-text-muted">
+                                <span
+                                    class="inline-flex items-center rounded-full bg-accent/10 px-2.5 py-0.5 text-[0.7rem] font-bold text-accent">
+                                    Comment
+                                </span>
+                                <span>{{ comment.createdTime | date:'medium' }}</span>
+                            </div>
+                            <div class="mb-1.5 text-sm text-text whitespace-pre-wrap">{{ comment.text }}</div>
+                            <div class="text-[0.7rem] text-text-dim">
+                                Author: {{ comment.authorName || comment.authorEmail || comment.authorUserId ||
+                                'unknown'
+                                }}
+                            </div>
+                        </article>
+                        }
+                    </div>
+                    }
+
+                    <!-- Field changes -->
+                    @if (selectedRowRevisions().length > 0) {
+                    <h4 class="text-xs font-bold text-text-muted mt-1">Field Changes ({{ selectedRowRevisions().length
+                        }})</h4>
                     <div class="space-y-2">
                         @for (revision of selectedRowRevisions(); track revision.uuid + '-' + revision.columnType) {
                         <article class="rounded-lg border border-border bg-card-muted p-3">
@@ -280,6 +310,12 @@
                                     class="inline-flex items-center rounded-full bg-pill-bg px-2.5 py-0.5 text-[0.7rem] font-bold text-pill-text">
                                     {{ revision.columnType }}
                                 </span>
+                                @if (revision.groupType && revision.groupType !== 'cellUpdate') {
+                                <span
+                                    class="inline-flex items-center rounded-full bg-accent/10 px-2 py-0.5 text-[0.65rem] font-semibold text-accent">
+                                    {{ revision.groupType }}
+                                </span>
+                                }
                                 <span>{{ revision.createdDate | date:'medium' }}</span>
                             </div>
                             <div class="mb-1.5 flex items-center gap-2 text-sm">
@@ -300,6 +336,7 @@
                         </article>
                         }
                     </div>
+                    }
                     }
                 </section>
             </div>

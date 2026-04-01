@@ -15,6 +15,7 @@ import {
 } from 'ag-grid-community';
 import {
   AirtableBase,
+  CommentEntry,
   RevisionHistoryEntry,
   AirtableSyncApi,
   AirtableTable,
@@ -72,6 +73,7 @@ export class AirtableIntegrationComponent implements OnDestroy {
     null,
   );
   protected readonly selectedRowRevisions = signal<RevisionHistoryEntry[]>([]);
+  protected readonly selectedRowComments = signal<CommentEntry[]>([]);
   protected readonly displayedRowCount = signal(0);
   protected readonly gridColumnDefs = signal<ColDef[]>([
     { field: 'recordId', headerName: 'Record ID', pinned: 'left' },
@@ -198,6 +200,7 @@ export class AirtableIntegrationComponent implements OnDestroy {
         this.rowDetailsOpen.set(false);
         this.selectedRowData.set(null);
         this.selectedRowRevisions.set([]);
+        this.selectedRowComments.set([]);
         this.updateGridData([], this.gridColumnDefs());
         this.showMessage('Disconnected from Airtable session.');
       },
@@ -249,6 +252,7 @@ export class AirtableIntegrationComponent implements OnDestroy {
 
     this.loadingRowDetails.set(true);
     this.selectedRowRevisions.set([]);
+    this.selectedRowComments.set([]);
     this.api.getRevisionHistory(baseId, tableId, recordId, aliases).subscribe({
       next: result => {
         if (result.record) {
@@ -256,10 +260,12 @@ export class AirtableIntegrationComponent implements OnDestroy {
         }
 
         this.selectedRowRevisions.set(result.revisions);
+        this.selectedRowComments.set(result.comments ?? []);
         this.revisionHistoryCache.set(recordId, result.revisions);
       },
       error: error => {
         this.selectedRowRevisions.set([]);
+        this.selectedRowComments.set([]);
         this.showApiErrorMessage(
           error,
           'Failed to load revision history for this row.',
@@ -469,6 +475,7 @@ export class AirtableIntegrationComponent implements OnDestroy {
           this.rowDetailsOpen.set(false);
           this.selectedRowData.set(null);
           this.selectedRowRevisions.set([]);
+          this.selectedRowComments.set([]);
           this.updateGridData([], this.gridColumnDefs());
 
           const firstBase = result.bases[0];
@@ -583,6 +590,7 @@ export class AirtableIntegrationComponent implements OnDestroy {
     this.rowDetailsOpen.set(false);
     this.selectedRowData.set(null);
     this.selectedRowRevisions.set([]);
+    this.selectedRowComments.set([]);
     this.updateGridData([], this.gridColumnDefs());
     this.loadTables();
   }
@@ -595,6 +603,7 @@ export class AirtableIntegrationComponent implements OnDestroy {
     this.rowDetailsOpen.set(false);
     this.selectedRowData.set(null);
     this.selectedRowRevisions.set([]);
+    this.selectedRowComments.set([]);
     this.updateGridData([], this.gridColumnDefs());
 
     if (entityId && table?.name) {

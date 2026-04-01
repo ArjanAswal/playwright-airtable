@@ -8,10 +8,13 @@ import { fetchAllPages } from './pagination.js';
 import {
   AirtableActivityEntry,
   AirtableBase,
+  AirtableComment,
   AirtableListResponse,
   AirtableRecord,
   AirtableRowActivityResponse,
   AirtableTable,
+  AirtableUserInfo,
+  RowActivitiesResult,
 } from './types.js';
 
 function sleep(ms: number): Promise<void> {
@@ -126,7 +129,7 @@ export class AirtableClient {
       baseId?: string;
       tableIdOrName?: string;
     },
-  ): Promise<AirtableActivityEntry[]> {
+  ): Promise<RowActivitiesResult> {
     const cookieHeader = await getRevisionCookieHeader(userId);
     if (!cookieHeader) {
       throw new Error(
@@ -143,6 +146,8 @@ export class AirtableClient {
       : 'https://airtable.com/';
 
     const allActivities: AirtableActivityEntry[] = [];
+    const allComments: AirtableComment[] = [];
+    const allUsers: Record<string, AirtableUserInfo> = {};
     let offsetV2: string | null = null;
     const maxPages = 50;
 
@@ -222,7 +227,8 @@ export class AirtableClient {
         );
       }
 
-      const infoById = response.data?.data?.rowActivityInfoById ?? {};
+      const body = response.data?.data;
+      const infoById = body?.rowActivityInfoById ?? {};
       const pageActivities = Object.entries(infoById).map(
         ([activityId, activity]) => ({
           ...activity,
@@ -231,8 +237,18 @@ export class AirtableClient {
       );
       allActivities.push(...pageActivities);
 
+      // Collect comments
+      const commentsById = body?.commentsById ?? {};
+      for (const comment of Object.values(commentsById)) {
+        allComments.push(comment);
+      }
+
+      // Collect user info
+      const usersById = body?.rowActivityOrCommentUserObjById ?? {};
+      Object.assign(allUsers, usersById);
+
       // Check for next page offset
-      const nextOffset = response.data?.data?.cursor ?? null;
+      const nextOffset = body?.offsetV2 ?? null;
 
       if (!nextOffset || pageActivities.length < 100) {
         break;
@@ -241,7 +257,11 @@ export class AirtableClient {
       offsetV2 = nextOffset;
     }
 
-    return allActivities;
+    return {
+      activities: allActivities,
+      comments: allComments,
+      users: allUsers,
+    };
   }
 }
 

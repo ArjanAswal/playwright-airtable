@@ -32,7 +32,8 @@ export type SyncSummary = {
 export type RevisionChange = {
   uuid: string;
   issueId: string;
-  columnType: 'Assignee' | 'Status';
+  columnType: string;
+  groupType: string;
   oldValue: string;
   newValue: string;
   createdDate: Date;
@@ -50,12 +51,42 @@ export type AirtableActivityEntry = {
   createdTime?: string;
   originatingUserId?: string;
   diffRowHtml?: string;
+  groupType?: string;
   [key: string]: unknown;
 };
 
+export type AirtableComment = {
+  id: string;
+  rowId: string;
+  userId: string;
+  text: string;
+  createdTime: string;
+  lastUpdatedTime?: string | null;
+};
+
+export type AirtableUserInfo = {
+  id: string;
+  email?: string;
+  name?: string;
+  profilePicUrl?: string;
+};
+
+export type AirtableRowActivityData = {
+  orderedActivityAndCommentIds?: string[];
+  rowActivityInfoById?: Record<string, AirtableActivityEntry>;
+  commentsById?: Record<string, AirtableComment>;
+  rowActivityOrCommentUserObjById?: Record<string, AirtableUserInfo>;
+  offset?: string | null;
+  offsetV2?: string | null;
+};
+
 export type AirtableRowActivityResponse = {
-  data?: {
-    rowActivityInfoById?: Record<string, AirtableActivityEntry>;
-    cursor?: string;
-  };
+  msg?: string;
+  data?: AirtableRowActivityData;
+};
+
+export type RowActivitiesResult = {
+  activities: AirtableActivityEntry[];
+  comments: AirtableComment[];
+  users: Record<string, AirtableUserInfo>;
 };

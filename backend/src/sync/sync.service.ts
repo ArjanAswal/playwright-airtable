@@ -1,11 +1,15 @@
 import { airtableClient } from '../airtable/airtable.client.js';
 import {
   AirtableActivityEntry,
+  AirtableComment,
+  AirtableUserInfo,
   RevisionChange,
   RevisionSyncSummary,
+  RowActivitiesResult,
   SyncSummary,
 } from '../airtable/types.js';
 import { env } from '../config/env.js';
+import { AirtableCommentModel } from '../db/models/airtable-comment.model.js';
 import { AirtablePageModel } from '../db/models/airtable-page.model.js';
 import { AirtableRevisionModel } from '../db/models/airtable-revision.model.js';
 import { markRevisionCookiesInvalid } from '../auth/revision-cookie.store.js';
@@ -54,40 +58,68 @@ function emptyRevisionSummary(): RevisionSyncSummary {
   };
 }
 
-function parseFieldChangeFromHtml(
+function parseAllFieldChangesFromHtml(
   html: string,
-  fieldName: 'Assignee' | 'Status',
-): { oldValue: string; newValue: string } | null {
+): Array<{ fieldName: string; oldValue: string; newValue: string }> {
   const $ = load(html);
-  const label = $('div')
-    .filter((_, el) => $(el).text().trim() === fieldName)
-    .first();
+  const results: Array<{
+    fieldName: string;
+    oldValue: string;
+    newValue: string;
+  }> = [];
 
-  if (!label.length) {
-    return null;
-  }
+  $('.historicalCellContainer').each((_, container) => {
+    const fieldLabel = $(container).children('div').first().text().trim();
+    if (!fieldLabel) {
+      return;
+    }
 
-  const container = label.nextAll('div').first();
-  if (!container.length) {
-    return null;
-  }
+    const valueContainer = $(container).find('.historicalCellValueContainer');
+    if (!valueContainer.length) {
+      return;
+    }
 
-  const oldValue = container
-    .find('span[style*="line-through"] div.truncate-pre')
-    .first()
-    .text()
-    .trim();
-  const newValue = container
-    .find('span:not([style*="line-through"]) div.truncate-pre')
-    .first()
-    .text()
-    .trim();
+    // Old value: strikethrough text
+    const oldValue = valueContainer
+      .find('span[style*="line-through"]')
+      .first()
+      .text()
+      .trim();
 
-  if (!oldValue && !newValue) {
-    return null;
-  }
+    // New value: text with success background, or non-strikethrough content
+    let newValue = valueContainer
+      .find('[class*="colors-background-success"]')
+      .first()
+      .text()
+      .trim();
 
-  return { oldValue, newValue };
+    if (!newValue) {
+      // Fallback: find span without line-through that contains a truncate div
+      newValue = valueContainer
+        .find('span:not([style*="line-through"]) div.truncate-pre')
+        .first()
+        .text()
+        .trim();
+    }
+
+    if (!newValue) {
+      // Broader fallback: any non-strikethrough .truncate text
+      newValue = valueContainer
+        .find('.truncate')
+        .filter((_, el) => !$(el).closest('span[style*="line-through"]').length)
+        .first()
+        .text()
+        .trim();
+    }
+
+    if (!oldValue && !newValue) {
+      return;
+    }
+
+    results.push({ fieldName: fieldLabel, oldValue, newValue });
+  });
+
+  return results;
 }
 
 function extractRelevantChanges(
@@ -105,8 +137,10 @@ function extractRelevantChanges(
       : '';
   const diffRowHtml =
     typeof activity.diffRowHtml === 'string' ? activity.diffRowHtml : '';
+  const groupType =
+    typeof activity.groupType === 'string' ? activity.groupType : 'cellUpdate';
 
-  if (!activityId || !createdTime || !diffRowHtml) {
+  if (!activityId || !createdTime) {
     return [];
   }
 
@@ -115,36 +149,24 @@ function extractRelevantChanges(
     return [];
   }
 
-  const revisions: RevisionChange[] = [];
-  const assigneeChange = parseFieldChangeFromHtml(diffRowHtml, 'Assignee');
-  if (assigneeChange) {
-    revisions.push({
-      uuid: activityId,
-      issueId,
-      columnType: 'Assignee',
-      oldValue: assigneeChange.oldValue,
-      newValue: assigneeChange.newValue,
-      createdDate,
-      authoredBy,
-      rawActivity: activity,
-    });
+  if (!diffRowHtml) {
+    // Still record the activity even if no HTML diff (e.g. row creation with no visible field changes)
+    return [];
   }
 
-  const statusChange = parseFieldChangeFromHtml(diffRowHtml, 'Status');
-  if (statusChange) {
-    revisions.push({
-      uuid: activityId,
-      issueId,
-      columnType: 'Status',
-      oldValue: statusChange.oldValue,
-      newValue: statusChange.newValue,
-      createdDate,
-      authoredBy,
-      rawActivity: activity,
-    });
-  }
+  const fieldChanges = parseAllFieldChangesFromHtml(diffRowHtml);
 
-  return revisions;
+  return fieldChanges.map(change => ({
+    uuid: activityId,
+    issueId,
+    columnType: change.fieldName,
+    groupType,
+    oldValue: change.oldValue,
+    newValue: change.newValue,
+    createdDate,
+    authoredBy,
+    rawActivity: activity,
+  }));
 }
 
 export async function syncBases(userId: string) {
@@ -373,22 +395,18 @@ async function syncRevisionHistoryForRecord(
   const summary = emptySummary();
 
   try {
-    const activities = await airtableClient.fetchRowActivities(
-      userId,
-      recordId,
-      {
-        baseId,
-        tableIdOrName,
-      },
-    );
+    const result = await airtableClient.fetchRowActivities(userId, recordId, {
+      baseId,
+      tableIdOrName,
+    });
 
-    const relevantChanges = activities.flatMap(activity =>
+    const relevantChanges = result.activities.flatMap(activity =>
       extractRelevantChanges(recordId, activity),
     );
     summary.fetched = relevantChanges.length;
 
     for (const change of relevantChanges) {
-      const result = await AirtableRevisionModel.updateOne(
+      const upsertResult = await AirtableRevisionModel.updateOne(
         {
           userId,
           baseId,
@@ -399,6 +417,7 @@ async function syncRevisionHistoryForRecord(
         },
         {
           $set: {
+            groupType: change.groupType,
             oldValue: change.oldValue,
             newValue: change.newValue,
             createdDate: change.createdDate,
@@ -410,13 +429,41 @@ async function syncRevisionHistoryForRecord(
         { upsert: true },
       );
 
-      if (result.upsertedCount > 0) {
+      if (upsertResult.upsertedCount > 0) {
         summary.inserted += 1;
-      } else if (result.modifiedCount > 0) {
+      } else if (upsertResult.modifiedCount > 0) {
         summary.updated += 1;
       } else {
         summary.skipped += 1;
       }
+    }
+
+    // Persist comments
+    for (const comment of result.comments) {
+      const authorUser = result.users[comment.userId];
+      await AirtableCommentModel.updateOne(
+        {
+          userId,
+          baseId,
+          tableIdOrName,
+          recordId,
+          commentId: comment.id,
+        },
+        {
+          $set: {
+            authorUserId: comment.userId,
+            authorName: authorUser?.name ?? '',
+            authorEmail: authorUser?.email ?? '',
+            text: comment.text,
+            createdTime: new Date(comment.createdTime),
+            lastUpdatedTime: comment.lastUpdatedTime
+              ? new Date(comment.lastUpdatedTime)
+              : undefined,
+            syncedAt: new Date(),
+          },
+        },
+        { upsert: true },
+      );
     }
   } catch (error) {
     const message =
@@ -473,18 +520,42 @@ export async function getSingleRecordRevisionHistory(
   })
     .sort({ createdDate: -1 })
     .select(
-      'issueId uuid columnType oldValue newValue createdDate authoredBy rawActivity syncedAt',
+      'issueId uuid columnType groupType oldValue newValue createdDate authoredBy rawActivity syncedAt',
     )
     .lean<
       {
         issueId: string;
         uuid: string;
-        columnType: 'Assignee' | 'Status';
+        columnType: string;
+        groupType?: string;
         oldValue: string;
         newValue: string;
         createdDate: Date;
         authoredBy: string;
         rawActivity: unknown;
+        syncedAt: Date;
+      }[]
+    >();
+
+  const comments = await AirtableCommentModel.find({
+    userId,
+    baseId,
+    tableIdOrName: { $in: revisionTableKeys },
+    recordId,
+  })
+    .sort({ createdTime: -1 })
+    .select(
+      'commentId authorUserId authorName authorEmail text createdTime lastUpdatedTime syncedAt',
+    )
+    .lean<
+      {
+        commentId: string;
+        authorUserId: string;
+        authorName: string;
+        authorEmail: string;
+        text: string;
+        createdTime: Date;
+        lastUpdatedTime?: Date;
         syncedAt: Date;
       }[]
     >();
@@ -504,11 +575,24 @@ export async function getSingleRecordRevisionHistory(
       issueId: item.issueId,
       uuid: item.uuid,
       columnType: item.columnType,
+      groupType: item.groupType ?? 'cellUpdate',
       oldValue: item.oldValue,
       newValue: item.newValue,
       createdDate: new Date(item.createdDate).toISOString(),
       authoredBy: item.authoredBy,
       rawActivity: item.rawActivity,
+      syncedAt: new Date(item.syncedAt).toISOString(),
+    })),
+    comments: comments.map(item => ({
+      commentId: item.commentId,
+      authorUserId: item.authorUserId,
+      authorName: item.authorName,
+      authorEmail: item.authorEmail,
+      text: item.text,
+      createdTime: new Date(item.createdTime).toISOString(),
+      lastUpdatedTime: item.lastUpdatedTime
+        ? new Date(item.lastUpdatedTime).toISOString()
+        : null,
       syncedAt: new Date(item.syncedAt).toISOString(),
     })),
     syncSummary,

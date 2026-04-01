@@ -46,7 +46,8 @@ export type CookieValidationResponse = {
 export type RevisionHistoryEntry = {
   issueId: string;
   uuid: string;
-  columnType: 'Assignee' | 'Status';
+  columnType: string;
+  groupType: string;
   oldValue: string;
   newValue: string;
   createdDate: string;
@@ -55,9 +56,21 @@ export type RevisionHistoryEntry = {
   syncedAt: string;
 };
 
+export type CommentEntry = {
+  commentId: string;
+  authorUserId: string;
+  authorName: string;
+  authorEmail: string;
+  text: string;
+  createdTime: string;
+  lastUpdatedTime: string | null;
+  syncedAt: string;
+};
+
 export type RevisionHistoryResponse = {
   record: Record<string, unknown> | null;
   revisions: RevisionHistoryEntry[];
+  comments: CommentEntry[];
   syncSummary: SyncSummary;
 };
 
