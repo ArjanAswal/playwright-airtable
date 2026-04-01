@@ -237,12 +237,6 @@ export class AirtableIntegrationComponent implements OnDestroy {
     this.selectedRowData.set(row);
     this.rowDetailsOpen.set(true);
 
-    const cached = this.revisionHistoryCache.get(recordId);
-    if (cached) {
-      this.selectedRowRevisions.set(cached);
-      return;
-    }
-
     const baseId = this.selectedBaseId();
     const tableId = this.selectedEntityId();
     const tableName = this.selectedEntityName();
