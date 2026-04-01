@@ -56,5 +56,6 @@ export type AirtableActivityEntry = {
 export type AirtableRowActivityResponse = {
   data?: {
     rowActivityInfoById?: Record<string, AirtableActivityEntry>;
+    cursor?: string;
   };
 };

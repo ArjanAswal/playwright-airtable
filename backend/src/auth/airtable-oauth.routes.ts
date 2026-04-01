@@ -16,6 +16,11 @@ import { clearBrowserLoginData } from './revision-cookie.store.js';
 
 export const airtableAuthRouter = Router();
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MFA_CODE_RE = /^\d{4,8}$/;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 airtableAuthRouter.post('/browser/start', async (req, res) => {
   try {
     const userId = req.auth?.userId ?? crypto.randomUUID();
@@ -28,6 +33,11 @@ airtableAuthRouter.post('/browser/start', async (req, res) => {
 
     if (!email || !password) {
       res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+
+    if (!EMAIL_RE.test(email)) {
+      res.status(400).json({ error: 'Invalid email address format.' });
       return;
     }
 
@@ -57,9 +67,19 @@ airtableAuthRouter.post('/browser/mfa', async (req, res) => {
     const sessionId =
       typeof req.body?.sessionId === 'string' ? req.body.sessionId : '';
     const mfaCode =
-      typeof req.body?.mfaCode === 'string' ? req.body.mfaCode : '';
+      typeof req.body?.mfaCode === 'string' ? req.body.mfaCode.trim() : '';
     if (!sessionId || !mfaCode) {
       res.status(400).json({ error: 'sessionId and mfaCode are required.' });
+      return;
+    }
+
+    if (!UUID_RE.test(sessionId)) {
+      res.status(400).json({ error: 'Invalid sessionId format.' });
+      return;
+    }
+
+    if (!MFA_CODE_RE.test(mfaCode)) {
+      res.status(400).json({ error: 'MFA code must be 4-8 digits.' });
       return;
     }
 
@@ -89,11 +109,11 @@ airtableAuthRouter.post('/disconnect', async (req, res) => {
   res.json({ ok: true });
 });
 
-airtableAuthRouter.get('/start', (req, res) => {
+airtableAuthRouter.get('/start', async (req, res) => {
   const userId = req.auth?.userId ?? crypto.randomUUID();
   setAuthCookie(res, userId);
 
-  const authUrl = buildAuthorizationUrl(userId);
+  const authUrl = await buildAuthorizationUrl(userId);
   res.redirect(authUrl);
 });
 

@@ -142,80 +142,106 @@ export class AirtableClient {
         }`
       : 'https://airtable.com/';
 
-    const response = await this.requestWithRetry(() =>
-      this.scrapeClient.get<AirtableRowActivityResponse>(
-        `/v0.3/row/${encodeURIComponent(recordId)}/readRowActivitiesAndComments`,
-        {
-          params: {
-            stringifiedObjectParams: JSON.stringify({
-              limit: 100,
-              offsetV2: null,
-              shouldReturnDeserializedActivityItems: true,
-              shouldIncludeRowActivityOrCommentUserObjById: true,
-            }),
-            requestId: `req${crypto.randomBytes(8).toString('hex')}`,
-            ...(env.AIRTABLE_SECRET_SOCKET_ID
-              ? { secretSocketId: env.AIRTABLE_SECRET_SOCKET_ID }
-              : {}),
+    const allActivities: AirtableActivityEntry[] = [];
+    let offsetV2: string | null = null;
+    const maxPages = 50;
+
+    for (let page = 0; page < maxPages; page++) {
+      const response = await this.requestWithRetry(() =>
+        this.scrapeClient.get<AirtableRowActivityResponse>(
+          `/v0.3/row/${encodeURIComponent(recordId)}/readRowActivitiesAndComments`,
+          {
+            params: {
+              stringifiedObjectParams: JSON.stringify({
+                limit: 100,
+                offsetV2,
+                shouldReturnDeserializedActivityItems: true,
+                shouldIncludeRowActivityOrCommentUserObjById: true,
+              }),
+              requestId: `req${crypto.randomBytes(8).toString('hex')}`,
+              ...(env.AIRTABLE_SECRET_SOCKET_ID
+                ? { secretSocketId: env.AIRTABLE_SECRET_SOCKET_ID }
+                : {}),
+            },
+            headers: {
+              Accept: 'application/json, text/javascript, */*; q=0.01',
+              Cookie: cookieHeader,
+              Referer: referer,
+              'X-Requested-With': 'XMLHttpRequest',
+              'x-time-zone': 'Asia/Calcutta',
+              'x-user-locale': 'en',
+              ...(baseId ? { 'x-airtable-application-id': baseId } : {}),
+              'x-airtable-inter-service-client': 'webClient',
+            },
+            maxRedirects: 0,
+            validateStatus: status => status >= 200 && status < 500,
           },
-          headers: {
-            Accept: 'application/json, text/javascript, */*; q=0.01',
-            Cookie: cookieHeader,
-            Referer: referer,
-            'X-Requested-With': 'XMLHttpRequest',
-            'x-time-zone': 'Asia/Calcutta',
-            'x-user-locale': 'en',
-            ...(baseId ? { 'x-airtable-application-id': baseId } : {}),
-            'x-airtable-inter-service-client': 'webClient',
-          },
-          maxRedirects: 0,
-          validateStatus: status => status >= 200 && status < 500,
-        },
-      ),
-    );
-
-    const locationHeader = String(response.headers?.location ?? '');
-    const contentType = String(response.headers?.['content-type'] ?? 'unknown');
-    const bodyPreview = this.rowActivityResponsePreview(response.data);
-    const responseKeys =
-      response.data && typeof response.data === 'object'
-        ? Object.keys(response.data as Record<string, unknown>).join(',')
-        : 'non-object-response';
-    const redirectToAuth =
-      response.status >= 300 &&
-      response.status < 400 &&
-      /login|verify|challenge/i.test(locationHeader);
-
-    console.info(
-      `[row-activities][${userId}] record=${recordId} baseId=${baseId ?? 'unknown'} status=${response.status} contentType=${contentType} location=${locationHeader || 'none'}`,
-    );
-    console.info(
-      `[row-activities][${userId}] responseKeys=${responseKeys} preview=${bodyPreview}`,
-    );
-
-    if (response.status === 401 || response.status === 403 || redirectToAuth) {
-      throw new Error(
-        `Stored Airtable cookies are invalid or expired. status=${response.status} location=${locationHeader || 'none'} contentType=${contentType} preview=${bodyPreview}`,
+        ),
       );
+
+      const locationHeader = String(response.headers?.location ?? '');
+      const contentType = String(
+        response.headers?.['content-type'] ?? 'unknown',
+      );
+      const bodyPreview = this.rowActivityResponsePreview(response.data);
+      const responseKeys =
+        response.data && typeof response.data === 'object'
+          ? Object.keys(response.data as Record<string, unknown>).join(',')
+          : 'non-object-response';
+      const redirectToAuth =
+        response.status >= 300 &&
+        response.status < 400 &&
+        /login|verify|challenge/i.test(locationHeader);
+
+      console.info(
+        `[row-activities][${userId}] record=${recordId} baseId=${baseId ?? 'unknown'} page=${page} status=${response.status} contentType=${contentType} location=${locationHeader || 'none'}`,
+      );
+      console.info(
+        `[row-activities][${userId}] responseKeys=${responseKeys} preview=${bodyPreview}`,
+      );
+
+      if (
+        response.status === 401 ||
+        response.status === 403 ||
+        redirectToAuth
+      ) {
+        throw new Error(
+          `Stored Airtable cookies are invalid or expired. status=${response.status} location=${locationHeader || 'none'} contentType=${contentType} preview=${bodyPreview}`,
+        );
+      }
+
+      if (response.status >= 300 && response.status < 400) {
+        throw new Error(
+          `Unexpected redirect while fetching row activities (status ${response.status}, location: ${locationHeader || 'none'}, contentType: ${contentType}, preview: ${bodyPreview}).`,
+        );
+      }
+
+      if (response.status >= 400) {
+        throw new Error(
+          `Failed to fetch row activities for record ${recordId}. Status: ${response.status}, contentType: ${contentType}, preview: ${bodyPreview}`,
+        );
+      }
+
+      const infoById = response.data?.data?.rowActivityInfoById ?? {};
+      const pageActivities = Object.entries(infoById).map(
+        ([activityId, activity]) => ({
+          ...activity,
+          activityId,
+        }),
+      );
+      allActivities.push(...pageActivities);
+
+      // Check for next page offset
+      const nextOffset = response.data?.data?.cursor ?? null;
+
+      if (!nextOffset || pageActivities.length < 100) {
+        break;
+      }
+
+      offsetV2 = nextOffset;
     }
 
-    if (response.status >= 300 && response.status < 400) {
-      throw new Error(
-        `Unexpected redirect while fetching row activities (status ${response.status}, location: ${locationHeader || 'none'}, contentType: ${contentType}, preview: ${bodyPreview}).`,
-      );
-    }
-
-    if (response.status >= 400) {
-      throw new Error(
-        `Failed to fetch row activities for record ${recordId}. Status: ${response.status}, contentType: ${contentType}, preview: ${bodyPreview}`,
-      );
-    }
-
-    const infoById = response.data?.data?.rowActivityInfoById ?? {};
-    return Object.entries(infoById).map(([activityId, activity]) => ({
-      ...activity,
-      activityId,
-    }));
+    return allActivities;
   }
 }
 

@@ -1,9 +1,9 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { finalize } from 'rxjs/operators';
+import { finalize, Subject, takeUntil } from 'rxjs';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AgGridAngular } from 'ag-grid-angular';
 import {
@@ -27,7 +27,7 @@ import {
   templateUrl: './airtable-integration.component.html',
   styleUrl: './airtable-integration.component.scss',
 })
-export class AirtableIntegrationComponent {
+export class AirtableIntegrationComponent implements OnDestroy {
   private static readonly preferredFieldOrder = [
     'recordId',
     'Name',
@@ -43,6 +43,7 @@ export class AirtableIntegrationComponent {
   protected readonly bases = signal<AirtableBase[]>([]);
   protected readonly tables = signal<AirtableTable[]>([]);
   protected readonly selectedBaseId = signal('');
+  protected readonly baseFilter = signal('');
   protected readonly selectedEntityId = signal('');
   protected readonly selectedEntityName = signal('');
   protected readonly searchKeyword = signal('');
@@ -82,6 +83,16 @@ export class AirtableIntegrationComponent {
     () => Boolean(this.selectedBaseId()) && Boolean(this.selectedEntityId()),
   );
 
+  protected readonly filteredBases = computed(() => {
+    const filter = this.baseFilter().trim().toLowerCase();
+    if (!filter) {
+      return this.bases();
+    }
+    return this.bases().filter(base =>
+      base.name.toLowerCase().includes(filter),
+    );
+  });
+
   protected readonly isBusy = computed(
     () =>
       this.loadingAuthCheck() ||
@@ -107,6 +118,7 @@ export class AirtableIntegrationComponent {
   private gridApi?: GridApi;
   private initialBasesLoadTriggered = false;
   private pendingConnectedToast = false;
+  private readonly destroy$ = new Subject<void>();
   private readonly revisionHistoryCache = new Map<
     string,
     RevisionHistoryEntry[]
@@ -119,11 +131,18 @@ export class AirtableIntegrationComponent {
   ) {
     this.refreshConnectionStatus();
 
-    this.route.queryParamMap.subscribe(params => {
-      if (params.get('connected') === 'true') {
-        this.pendingConnectedToast = true;
-      }
-    });
+    this.route.queryParamMap
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(params => {
+        if (params.get('connected') === 'true') {
+          this.pendingConnectedToast = true;
+        }
+      });
+  }
+
+  ngOnDestroy(): void {
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   private refreshConnectionStatus(): void {

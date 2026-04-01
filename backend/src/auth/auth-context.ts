@@ -13,9 +13,15 @@ declare global {
   }
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function readAuthCookie(req: Request): string | null {
   const value = req.cookies?.[AUTH_COOKIE];
-  return typeof value === 'string' && value.length > 0 ? value : null;
+  if (typeof value !== 'string' || !UUID_RE.test(value)) {
+    return null;
+  }
+  return value;
 }
 
 export function setAuthCookie(res: Response, userId: string): void {

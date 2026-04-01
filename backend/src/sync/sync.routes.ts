@@ -12,16 +12,32 @@ import {
 
 export const syncRouter = Router();
 
-const baseSchema = z.object({ baseId: z.string().min(1) });
-const tableSchema = baseSchema.extend({ tableIdOrName: z.string().min(1) });
+const airtableIdPattern = /^[a-zA-Z][a-zA-Z0-9]{2,}/;
+
+const baseSchema = z.object({
+  baseId: z
+    .string()
+    .min(1)
+    .regex(airtableIdPattern, 'Invalid Airtable base ID'),
+});
+const tableSchema = baseSchema.extend({
+  tableIdOrName: z.string().min(1).max(255),
+});
 const collectionDataSchema = tableSchema.extend({
-  tableAliases: z.array(z.string().min(1)).optional(),
+  tableAliases: z.array(z.string().min(1).max(255)).max(20).optional(),
 });
 const revisionHistorySchema = collectionDataSchema.extend({
-  recordId: z.string().min(1),
+  recordId: z
+    .string()
+    .min(1)
+    .regex(airtableIdPattern, 'Invalid Airtable record ID'),
 });
 const revisionCookieValidationSchema = z.object({
-  recordId: z.string().min(1).optional(),
+  recordId: z
+    .string()
+    .min(1)
+    .regex(airtableIdPattern, 'Invalid Airtable record ID')
+    .optional(),
 });
 
 syncRouter.post('/bases', async (req, res) => {

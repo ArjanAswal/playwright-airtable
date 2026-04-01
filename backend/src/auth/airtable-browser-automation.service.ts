@@ -50,6 +50,11 @@ function cleanupExpiredSessions(): void {
   }
 }
 
+// Proactively clean up expired Playwright contexts every 30 seconds
+// instead of only cleaning on the next login call.
+const CLEANUP_INTERVAL_MS = 30_000;
+setInterval(() => cleanupExpiredSessions(), CLEANUP_INTERVAL_MS).unref();
+
 async function waitForAnySelector(
   page: Page,
   selectors: string[],

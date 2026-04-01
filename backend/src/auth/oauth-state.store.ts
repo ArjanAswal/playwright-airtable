@@ -1,31 +1,39 @@
+import { OAuthStateModel } from '../db/models/oauth-state.model.js';
+
 type StateEntry = {
   userId: string;
   codeVerifier: string;
-  createdAt: number;
 };
 
-const oauthState = new Map<string, StateEntry>();
 const STATE_TTL_MS = 10 * 60 * 1000;
 
-export function saveState(
+export async function saveState(
   state: string,
   userId: string,
   codeVerifier: string,
-): void {
-  oauthState.set(state, { userId, codeVerifier, createdAt: Date.now() });
+): Promise<void> {
+  const expiresAt = new Date(Date.now() + STATE_TTL_MS);
+  await OAuthStateModel.updateOne(
+    { state },
+    { $set: { userId, codeVerifier, expiresAt } },
+    { upsert: true },
+  );
 }
 
-export function consumeState(state: string): StateEntry | null {
-  const entry = oauthState.get(state);
-  oauthState.delete(state);
+export async function consumeState(state: string): Promise<StateEntry | null> {
+  const doc = await OAuthStateModel.findOneAndDelete({ state }).lean<{
+    userId: string;
+    codeVerifier: string;
+    expiresAt: Date;
+  }>();
 
-  if (!entry) {
+  if (!doc) {
     return null;
   }
 
-  if (Date.now() - entry.createdAt > STATE_TTL_MS) {
+  if (new Date(doc.expiresAt).getTime() < Date.now()) {
     return null;
   }
 
-  return entry;
+  return { userId: doc.userId, codeVerifier: doc.codeVerifier };
 }

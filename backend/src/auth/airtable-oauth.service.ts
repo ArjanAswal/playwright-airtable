@@ -40,12 +40,12 @@ function basicAuthHeader(): string {
   return `Basic ${credentials}`;
 }
 
-export function buildAuthorizationUrl(userId: string): string {
+export async function buildAuthorizationUrl(userId: string): Promise<string> {
   const state = crypto.randomBytes(16).toString('hex');
   const codeVerifier = generateCodeVerifier();
   const codeChallenge = generateCodeChallenge(codeVerifier);
 
-  saveState(state, userId, codeVerifier);
+  await saveState(state, userId, codeVerifier);
 
   const url = new URL('https://airtable.com/oauth2/v1/authorize');
   url.searchParams.set('client_id', env.AIRTABLE_CLIENT_ID);
@@ -63,7 +63,7 @@ export async function exchangeCodeForToken(
   code: string,
   state: string,
 ): Promise<string> {
-  const stateEntry = consumeState(state);
+  const stateEntry = await consumeState(state);
   if (!stateEntry) {
     throw new Error('Invalid or expired OAuth state.');
   }
