@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
 
-const AUTH_COOKIE = 'sredio_user_id';
+const AUTH_COOKIE = 'playwright-airtable_user_id';
 
 declare global {
   namespace Express {

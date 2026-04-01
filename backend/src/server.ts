@@ -20,7 +20,7 @@ async function bootstrap(): Promise<void> {
   app.use(morgan('dev'));
 
   app.get('/health', (_req, res) => {
-    res.json({ ok: true, service: 'sredio-backend' });
+    res.json({ ok: true, service: 'playwright-airtable-backend' });
   });
 
   app.use('/api', attachAuthContext);

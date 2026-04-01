@@ -1,12 +1,12 @@
 services:
   mongo:
     image: mongo:7
-    container_name: sredio-mongo
+    container_name: playwright-airtable-mongo
     restart: unless-stopped
     ports:
       - '27017:27017'
     environment:
-      MONGO_INITDB_DATABASE: sredio
+      MONGO_INITDB_DATABASE: playwright-airtable
     volumes:
       - mongo_data:/data/db
 

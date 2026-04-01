@@ -2,7 +2,7 @@
     "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
     "version": 1,
     "projects": {
-        "sredio-frontend": {
+        "playwright-airtable-frontend": {
             "projectType": "application",
             "root": "",
             "sourceRoot": "src",
@@ -11,7 +11,7 @@
                 "build": {
                     "builder": "@angular-devkit/build-angular:application",
                     "options": {
-                        "outputPath": "dist/sredio-frontend",
+                        "outputPath": "dist/playwright-airtable-frontend",
                         "index": "src/index.html",
                         "browser": "src/main.ts",
                         "tsConfig": "tsconfig.app.json",
@@ -31,7 +31,7 @@
                 "serve": {
                     "builder": "@angular-devkit/build-angular:dev-server",
                     "options": {
-                        "buildTarget": "sredio-frontend:build"
+                        "buildTarget": "playwright-airtable-frontend:build"
                     }
                 }
             }

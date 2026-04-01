@@ -1,4 +1,4 @@
-# Sredio Airtable Integration Starter
+# Playwright Airtable Integration Starter
 
 ## Stack
 - Node.js v22
