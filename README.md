@@ -9,6 +9,9 @@
 - `backend`: Airtable OAuth, API client, pagination and manual sync endpoints.
 - `frontend`: Angular integration UI to connect Airtable and trigger sync.
 
+## Documentation
+- Architecture and flow details: `ARCHITECTURE.md`
+
 ## Backend setup
 1. Copy `backend/.env.example` to `backend/.env` and fill Airtable and Mongo credentials.
 2. Install dependencies:
@@ -48,3 +51,7 @@
 - Airtable records use offset-based pagination until no offset is returned.
 - Ticket/User records are upserted into `airtable_pages` collection.
 - Frontend relies on backend HTTP-only cookie session established by Airtable OAuth callback.
+
+## License
+- This project is licensed under the GNU General Public License v3.0.
+- See `LICENSE` for the full text.
