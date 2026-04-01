@@ -346,6 +346,17 @@ export async function syncRevisionHistory(
   tableIdOrName: string,
   tableAliases: string[] = [],
 ): Promise<RevisionSyncSummary> {
+  // Auto-sync entity records first so revision sync operates on fresh data
+  try {
+    await syncTableRecords(userId, baseId, tableIdOrName, 'tickets');
+  } catch (error) {
+    console.warn(
+      `[revision-sync] Pre-sync of entity records failed: ${
+        error instanceof Error ? error.message : error
+      }`,
+    );
+  }
+
   const summary = emptyRevisionSummary();
 
   const tableKeys = Array.from(
@@ -400,9 +411,18 @@ async function syncRevisionHistoryForRecord(
       tableIdOrName,
     });
 
-    const relevantChanges = result.activities.flatMap(activity =>
-      extractRelevantChanges(recordId, activity),
-    );
+    const relevantChanges = result.activities.flatMap(activity => {
+      try {
+        return extractRelevantChanges(recordId, activity);
+      } catch (err) {
+        console.warn(
+          `[revision-sync] Failed to extract changes from activity ${activity.activityId ?? activity.id}: ${
+            err instanceof Error ? err.message : err
+          }`,
+        );
+        return [];
+      }
+    });
     summary.fetched = relevantChanges.length;
 
     for (const change of relevantChanges) {

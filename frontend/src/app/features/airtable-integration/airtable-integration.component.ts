@@ -441,6 +441,9 @@ export class AirtableIntegrationComponent implements OnDestroy {
         this.showMessage(
           `Revision sync complete. Records ${result.recordsProcessed}, fetched ${result.fetched}, inserted ${result.inserted}, updated ${result.updated}.`,
         );
+
+        // Refresh grid data since entity records were auto-synced
+        this.loadEntityData();
       },
       error: error => {
         this.appendAutomationLog(

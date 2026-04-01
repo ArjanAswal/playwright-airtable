@@ -228,29 +228,50 @@ export class AirtableClient {
       }
 
       const body = response.data?.data;
-      const infoById = body?.rowActivityInfoById ?? {};
-      const pageActivities = Object.entries(infoById).map(
-        ([activityId, activity]) => ({
-          ...activity,
-          activityId,
-        }),
-      );
-      allActivities.push(...pageActivities);
 
-      // Collect comments
-      const commentsById = body?.commentsById ?? {};
-      for (const comment of Object.values(commentsById)) {
-        allComments.push(comment);
+      try {
+        const infoById = body?.rowActivityInfoById ?? {};
+        const pageActivities = Object.entries(infoById).map(
+          ([activityId, activity]) => ({
+            ...activity,
+            activityId,
+          }),
+        );
+        allActivities.push(...pageActivities);
+      } catch (err) {
+        console.warn(
+          `[row-activities][${userId}] Failed to parse activities on page ${page}: ${err instanceof Error ? err.message : err}`,
+        );
       }
 
-      // Collect user info
-      const usersById = body?.rowActivityOrCommentUserObjById ?? {};
-      Object.assign(allUsers, usersById);
+      try {
+        const commentsById = body?.commentsById ?? {};
+        for (const comment of Object.values(commentsById)) {
+          allComments.push(comment);
+        }
+      } catch (err) {
+        console.warn(
+          `[row-activities][${userId}] Failed to parse comments on page ${page}: ${err instanceof Error ? err.message : err}`,
+        );
+      }
+
+      try {
+        const usersById = body?.rowActivityOrCommentUserObjById ?? {};
+        Object.assign(allUsers, usersById);
+      } catch (err) {
+        console.warn(
+          `[row-activities][${userId}] Failed to parse users on page ${page}: ${err instanceof Error ? err.message : err}`,
+        );
+      }
 
       // Check for next page offset
       const nextOffset = body?.offsetV2 ?? null;
 
-      if (!nextOffset || pageActivities.length < 100) {
+      const pageActivityCount = Object.keys(
+        body?.rowActivityInfoById ?? {},
+      ).length;
+
+      if (!nextOffset || pageActivityCount < 100) {
         break;
       }
 
