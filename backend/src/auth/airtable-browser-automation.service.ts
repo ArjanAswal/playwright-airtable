@@ -450,6 +450,9 @@ export async function startBrowserLogin(
 
   const mfaSelectors = [
     'input[name="otp"]',
+    'input[name="code"]',
+    'form#twoFactorAuthInputCode input[type="tel"]',
+    'form[action="/auth/verify2faCode"] input[type="tel"]',
     'input[autocomplete="one-time-code"]',
     'input[inputmode="numeric"]',
   ];
@@ -537,20 +540,41 @@ export async function submitMfaCodeAndCaptureCookies(
     logStep('Found pending browser session, locating OTP input.');
     const codeInput = session.page
       .locator(
-        'input[name="otp"], input[autocomplete="one-time-code"], input[inputmode="numeric"]',
+        'input[name="otp"], input[name="code"], form#twoFactorAuthInputCode input[type="tel"], form[action="/auth/verify2faCode"] input[type="tel"], input[autocomplete="one-time-code"], input[inputmode="numeric"]',
       )
       .first();
 
     await codeInput.fill(mfaCode);
     logStep('OTP entered.');
 
-    const verifyButton = session.page
-      .locator(
-        'button:has-text("Verify"), button:has-text("Continue"), button[type="submit"]',
-      )
+    // Airtable sometimes renders a hidden submit input behind a styled label;
+    // submit the form directly when present to avoid clickability issues.
+    const twoFactorForm = session.page
+      .locator('form#twoFactorAuthInputCode')
       .first();
-    await verifyButton.click();
-    logStep('OTP submitted, waiting for authenticated page.');
+    const hasTwoFactorForm = await twoFactorForm.isVisible().catch(() => false);
+
+    if (hasTwoFactorForm) {
+      await twoFactorForm.evaluate(form => {
+        const typedForm = form as HTMLFormElement;
+        if (typeof typedForm.requestSubmit === 'function') {
+          typedForm.requestSubmit();
+          return;
+        }
+        typedForm.submit();
+      });
+      logStep('Submitted Airtable 2FA form.');
+    } else {
+      const verifyButton = session.page
+        .locator(
+          'button:has-text("Verify"), button:has-text("Continue"), button[type="submit"], input[type="submit"]',
+        )
+        .first();
+      await verifyButton.click();
+      logStep('OTP submitted via verify button.');
+    }
+
+    logStep('Waiting for authenticated page after MFA submit.');
 
     await waitForAnySelector(session.page, [
       'a[href*="airtable.com"]',
